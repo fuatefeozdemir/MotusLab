@@ -77,16 +77,24 @@ public class ExperimentMemberService {
         memberDao.removeMember(experimentId, targetUserId);
     }
 
-    /**
-     * Mevcut kullanıcının deney üzerindeki etkin yetkisini döner:
-     * OWNER, EDIT, RUN, VIEW veya NONE.
-     */
-    public String getEffectivePermission(Experiment experiment) {
+    public record ExperimentAccess(String effectivePermission, boolean canRun) {}
+
+    public ExperimentAccess getAccess(Experiment experiment) {
         User currentUser = SessionManager.requireCurrentUser();
-        if (experiment.getOwnerId() == currentUser.getId() || currentUser.isAdmin()) {
+        String permission = getOwnerOrMemberPermission(experiment, currentUser, memberDao);
+        return new ExperimentAccess(currentUser.isAdmin() ? "OWNER" : permission,
+                !experiment.isArchived() && allowsRun(permission));
+    }
+
+    static String getOwnerOrMemberPermission(Experiment experiment, User user, ExperimentMemberDao memberDao) {
+        if (experiment.getOwnerId() == user.getId()) {
             return "OWNER";
         }
-        return memberDao.findPermission(experiment.getId(), currentUser.getId()).orElse("NONE");
+        return memberDao.findPermission(experiment.getId(), user.getId()).orElse("NONE");
+    }
+
+    static boolean allowsRun(String permission) {
+        return "OWNER".equals(permission) || "RUN".equals(permission) || "EDIT".equals(permission);
     }
 
     private void requireOwnerOrAdmin(Experiment experiment, User user) {

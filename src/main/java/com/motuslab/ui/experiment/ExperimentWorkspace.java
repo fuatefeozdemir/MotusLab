@@ -13,6 +13,7 @@ import com.motuslab.model.SimulationRun;
 import com.motuslab.service.AppPreferences.RecentWorkspace;
 import com.motuslab.service.AppPreferences;
 import com.motuslab.service.ExperimentMemberService;
+import com.motuslab.service.ExperimentMemberService.ExperimentAccess;
 import com.motuslab.service.ExperimentService;
 import com.motuslab.service.SimulationRunService;
 import com.motuslab.ui.UiHelper;
@@ -82,7 +83,7 @@ public final class ExperimentWorkspace {
     private final BottomDrawer bottomDrawer;
     private final StatusBar statusBar;
 
-    private record ExperimentDetails(String permission, List<ExperimentParameter> parameters) {}
+    private record ExperimentDetails(ExperimentAccess access, List<ExperimentParameter> parameters) {}
 
     private record AuditData(List<RunParameterSnapshot> snapshots, List<RunStatusHistory> history) {}
 
@@ -145,6 +146,7 @@ public final class ExperimentWorkspace {
     private Long lastDuration;
     private RunSelection selectedRun;
     private String selectedPermission = "NONE";
+    private boolean selectedRunAllowed;
     private boolean workspaceLoaded;
     private boolean workspaceLoading;
     private boolean detailsReady;
@@ -324,6 +326,7 @@ public final class ExperimentWorkspace {
         comparisonReady = false;
         runsRefreshPending = false;
         selectedPermission = "NONE";
+        selectedRunAllowed = false;
         if (workspaceLoad != null) {
             workspaceLoad.cancel(false);
         }
@@ -510,9 +513,10 @@ public final class ExperimentWorkspace {
             if (!isCurrentVersion(version)) {
                 return;
             }
-            selectedPermission = data.permission();
+            selectedPermission = data.access().effectivePermission();
+            selectedRunAllowed = data.access().canRun();
             Mode mode = preferredMode;
-            detailPane.renderExperiment(target, selectedPermission, data.parameters());
+            detailPane.renderExperiment(target, selectedPermission, selectedRunAllowed, data.parameters());
             detailsReady = true;
             showMode(mode);
             if (!data.parameters().isEmpty() && canEditSelectedExperiment()) {
@@ -600,7 +604,7 @@ public final class ExperimentWorkspace {
     public boolean canStartSimulation() {
         int experimentId = experiment.getId();
         return detailsReady && !workspaceLoading && !experiment.isArchived()
-                && (canEditSelectedExperiment() || "RUN".equals(selectedPermission))
+                && selectedRunAllowed
                 && !session.parameterWrites.contains(experimentId) && !session.simulations.contains(experimentId);
     }
 
@@ -613,7 +617,7 @@ public final class ExperimentWorkspace {
         long selection = runSelectionVersion;
         Runnable start = () -> executeSimulation(experimentId, version, selection);
         if (canEditSelectedExperiment()) {
-            if (!saveParameters(false, start, () -> finishSimulation(experimentId))) {
+            if (!saveParameters(true, start, () -> finishSimulation(experimentId))) {
                 finishSimulation(experimentId);
                 return;
             }
@@ -656,10 +660,10 @@ public final class ExperimentWorkspace {
     }
 
     public void handleSaveParameters() {
-        saveParameters(true, () -> {}, () -> {});
+        saveParameters(false, () -> {}, () -> {});
     }
 
-    private boolean saveParameters(boolean showSuccess, Runnable onSaved, Runnable onFailed) {
+    private boolean saveParameters(boolean forRun, Runnable onSaved, Runnable onFailed) {
         if (!canEditSelectedExperiment() || workspaceLoading) {
             return false;
         }
@@ -680,7 +684,11 @@ public final class ExperimentWorkspace {
         session.parameterWrites.add(experimentId);
         detailPane.setSavingParameters(true);
         UiTasks.run(() -> {
-            experimentService.updateExperimentParameters(experimentId, values);
+            if (forRun) {
+                experimentService.updateExperimentParametersForRun(experimentId, values);
+            } else {
+                experimentService.updateExperimentParameters(experimentId, values);
+            }
             return null;
         }, ignored -> {
             session.parameterWrites.remove(experimentId);
@@ -694,7 +702,7 @@ public final class ExperimentWorkspace {
             if (isCurrentVersion(version)) {
                 detailPane.markParametersSaved(submittedTexts);
                 detailPane.setSavingParameters(false);
-                if (showSuccess && selection == runSelectionVersion) {
+                if (!forRun && selection == runSelectionVersion) {
                     detailPane.showFeedback(message("ui.parametersSaved"), false);
                 }
             } else {
@@ -732,13 +740,13 @@ public final class ExperimentWorkspace {
     }
 
     private ExperimentDetails loadExperimentDetails(Experiment experiment) {
-        String permission;
+        ExperimentAccess access;
         try {
-            permission = memberService.getEffectivePermission(experiment);
+            access = memberService.getAccess(experiment);
         } catch (MotusLabException ex) {
-            permission = "VIEW";
+            access = new ExperimentAccess("VIEW", false);
         }
-        return new ExperimentDetails(permission, experimentService.getExperimentParameters(experiment.getId()));
+        return new ExperimentDetails(access, experimentService.getExperimentParameters(experiment.getId()));
     }
 
     private ExperimentWorkspace finishSimulation(int experimentId) {

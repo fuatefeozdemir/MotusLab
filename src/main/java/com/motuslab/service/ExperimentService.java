@@ -93,6 +93,14 @@ public class ExperimentService {
     }
 
     public void updateExperimentParameters(int experimentId, Map<Integer, Double> updatedValues) {
+        updateExperimentParameters(experimentId, updatedValues, false);
+    }
+
+    public void updateExperimentParametersForRun(int experimentId, Map<Integer, Double> updatedValues) {
+        updateExperimentParameters(experimentId, updatedValues, true);
+    }
+
+    private void updateExperimentParameters(int experimentId, Map<Integer, Double> updatedValues, boolean forRun) {
         User currentUser = SessionManager.requireCurrentUser();
         Experiment experiment = experimentDao.findById(experimentId)
                 .orElseThrow(() -> new NotFoundException("Deney bulunamadı."));
@@ -102,6 +110,12 @@ public class ExperimentService {
         }
 
         requireEditPermission(experiment, currentUser);
+
+        // Regular editors already need EDIT. Administrators must also satisfy the SQL run rule.
+        if (forRun && currentUser.isAdmin() && !ExperimentMemberService.allowsRun(
+                ExperimentMemberService.getOwnerOrMemberPermission(experiment, currentUser, experimentMemberDao))) {
+            throw new AuthorizationException("Bu deneyi çalıştırma yetkiniz yok.");
+        }
 
         if (updatedValues == null || updatedValues.isEmpty()) {
             throw new ValidationException("Güncellenecek parametre bulunamadı.");

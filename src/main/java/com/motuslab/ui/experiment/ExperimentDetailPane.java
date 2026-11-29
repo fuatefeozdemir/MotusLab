@@ -246,14 +246,13 @@ class ExperimentDetailPane extends BorderPane {
         setCenter(placeholder);
     }
 
-    public void renderExperiment(Experiment experiment, String permission, List<ExperimentParameter> params) {
+    public void renderExperiment(Experiment experiment, String permission, boolean canRun, List<ExperimentParameter> params) {
         clearFeedback();
         runSimButton = null;
 
         boolean isArchived = experiment.isArchived();
         boolean isOwner = "OWNER".equals(permission);
         boolean canEdit = (isOwner || "EDIT".equals(permission)) && !isArchived;
-        boolean canRun = (canEdit || "RUN".equals(permission)) && !isArchived;
 
         // --- Üst Başlık ve Aksiyon Barı ---
         Label titleLabel = new Label(experiment.getTitle());
