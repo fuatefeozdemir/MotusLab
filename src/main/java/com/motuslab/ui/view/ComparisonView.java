@@ -2,6 +2,7 @@ package com.motuslab.ui.view;
 
 import com.motuslab.model.Experiment;
 import com.motuslab.model.RunMetric;
+import com.motuslab.model.RunParameterSnapshot;
 import com.motuslab.model.RunSample;
 import com.motuslab.model.SimulationRun;
 import com.motuslab.service.SimulationRunService;
@@ -20,6 +21,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
+import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.FlowPane;
@@ -33,6 +35,7 @@ import org.kordamp.ikonli.feather.Feather;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -53,9 +56,12 @@ public class ComparisonView extends ScrollPane {
     private final VBox resultBox = new VBox(18);
     private Task<?> runListLoad;
     private Task<?> comparisonLoad;
+    private boolean updatingRunChoices;
 
-    private record ComparisonData(List<RunMetric> metricsA, List<RunMetric> metricsB,
-                                  List<RunSample> samplesA, List<RunSample> samplesB) {}
+    private record ComparedRun(List<RunMetric> metrics, List<RunSample> samples,
+                               List<RunParameterSnapshot> parameters) {}
+
+    private record ComparisonData(ComparedRun a, ComparedRun b) {}
 
     public ComparisonView(SimulationRunService simulationRunService) {
         this.simulationRunService = simulationRunService;
@@ -95,8 +101,8 @@ public class ComparisonView extends ScrollPane {
         compareBtn.setGraphicTextGap(6);
         compareBtn.setOnAction(e -> doCompare());
         compareBtn.disableProperty().bind(runABox.valueProperty().isNull().or(runBBox.valueProperty().isNull()));
-        runABox.valueProperty().addListener((obs, oldRun, newRun) -> clearResult());
-        runBBox.valueProperty().addListener((obs, oldRun, newRun) -> clearResult());
+        runABox.valueProperty().addListener((obs, oldRun, newRun) -> compareSelectedRuns());
+        runBBox.valueProperty().addListener((obs, oldRun, newRun) -> compareSelectedRuns());
 
         FlowPane selectorRow = new FlowPane(14, 10, expGroup, runAGroup, runBGroup, compareBtn);
         selectorRow.setRowValignment(VPos.BOTTOM);
@@ -152,10 +158,12 @@ public class ComparisonView extends ScrollPane {
             runListLoad.cancel(false);
         }
         clearResult();
+        updatingRunChoices = true;
         runABox.setValue(null);
         runBBox.setValue(null);
         runABox.getItems().clear();
         runBBox.getItems().clear();
+        updatingRunChoices = false;
         if (experiment == null) {
             return;
         }
@@ -166,11 +174,15 @@ public class ComparisonView extends ScrollPane {
             if (experimentBox.getValue() != experiment) {
                 return;
             }
+            updatingRunChoices = true;
             runABox.setItems(FXCollections.observableArrayList(completed));
             runBBox.setItems(FXCollections.observableArrayList(completed));
             if (completed.size() >= 2) {
                 runABox.getSelectionModel().select(0);
                 runBBox.getSelectionModel().select(1);
+            }
+            updatingRunChoices = false;
+            if (completed.size() >= 2) {
                 doCompare();
             } else {
                 UiHelper.setFeedback(feedbackLabel, "Bu deneyde karşılaştırma için en az 2 tamamlanmış çalıştırma gerekir.", true);
@@ -180,6 +192,12 @@ public class ComparisonView extends ScrollPane {
                 UiHelper.setFeedback(feedbackLabel, UiTasks.errorMessage(error), true);
             }
         });
+    }
+
+    private void compareSelectedRuns() {
+        if (!updatingRunChoices) {
+            doCompare();
+        }
     }
 
     private void doCompare() {
@@ -195,22 +213,35 @@ public class ComparisonView extends ScrollPane {
             return;
         }
 
-        UiHelper.setFeedback(feedbackLabel, "Karşılaştırma yükleniyor...", false);
-        comparisonLoad = UiTasks.run(() -> new ComparisonData(
-                simulationRunService.getMetricsByRun(runA.getId()),
-                simulationRunService.getMetricsByRun(runB.getId()),
-                downsample(simulationRunService.getSamplesByRun(runA.getId()), MAX_CHART_POINTS),
-                downsample(simulationRunService.getSamplesByRun(runB.getId()), MAX_CHART_POINTS)
-        ), data -> {
+        ProgressIndicator progress = new ProgressIndicator();
+        progress.setMinSize(18, 18);
+        progress.setPrefSize(18, 18);
+        progress.setMaxSize(18, 18);
+        Label loadingLabel = new Label("A ve B çalıştırmalarının karşılaştırması yükleniyor...");
+        loadingLabel.getStyleClass().add("ml-text-secondary");
+        loadingLabel.setWrapText(true);
+        HBox loading = new HBox(8, progress, loadingLabel);
+        loading.setAlignment(Pos.CENTER_LEFT);
+        loading.getStyleClass().add("ml-card");
+        resultBox.getChildren().setAll(loading);
+
+        comparisonLoad = UiTasks.run(() -> new ComparisonData(loadComparedRun(runA), loadComparedRun(runB)), data -> {
             if (isCurrentPair(experiment, runA, runB)) {
-                UiHelper.clearFeedback(feedbackLabel);
                 renderComparison(experiment, runA, runB, data);
             }
         }, error -> {
             if (isCurrentPair(experiment, runA, runB)) {
+                resultBox.getChildren().clear();
                 UiHelper.setFeedback(feedbackLabel, UiTasks.errorMessage(error), true);
             }
         });
+    }
+
+    private ComparedRun loadComparedRun(SimulationRun run) {
+        int runId = run.getId();
+        return new ComparedRun(simulationRunService.getMetricsByRun(runId),
+                downsample(simulationRunService.getSamplesByRun(runId), MAX_CHART_POINTS),
+                simulationRunService.getSnapshotsByRun(runId));
     }
 
     private boolean isCurrentPair(Experiment experiment, SimulationRun runA, SimulationRun runB) {
@@ -218,10 +249,10 @@ public class ComparisonView extends ScrollPane {
     }
 
     private void renderComparison(Experiment exp, SimulationRun runA, SimulationRun runB, ComparisonData data) {
-        List<RunMetric> metricsA = data.metricsA();
-        List<RunMetric> metricsB = data.metricsB();
-        List<RunSample> samplesA = data.samplesA();
-        List<RunSample> samplesB = data.samplesB();
+        List<RunMetric> metricsA = data.a().metrics();
+        List<RunMetric> metricsB = data.b().metrics();
+        List<RunSample> samplesA = data.a().samples();
+        List<RunSample> samplesB = data.b().samples();
 
         String labelA = runA.getDisplayName();
         String labelB = runB.getDisplayName();
@@ -275,7 +306,52 @@ public class ComparisonView extends ScrollPane {
         tableTitle.getStyleClass().add("ml-section-title");
         GridPane metricsGrid = buildMetricsGrid(labelA, labelB, metricsA, metricsB);
 
-        resultBox.getChildren().addAll(diffStrip, chartsBox, new VBox(8, tableTitle, metricsGrid));
+        resultBox.getChildren().setAll(buildParameterDiff(data.a().parameters(), data.b().parameters()),
+                diffStrip, chartsBox, new VBox(8, tableTitle, metricsGrid));
+    }
+
+    private static VBox buildParameterDiff(List<RunParameterSnapshot> paramsA, List<RunParameterSnapshot> paramsB) {
+        Label title = new Label("Değişen Parametreler");
+        title.getStyleClass().add("ml-section-title");
+        VBox strip = new VBox(6, title);
+        strip.getStyleClass().add("ml-card");
+
+        Map<Integer, RunParameterSnapshot> byIdA = new LinkedHashMap<>();
+        Map<Integer, RunParameterSnapshot> byIdB = new LinkedHashMap<>();
+        paramsA.forEach(parameter -> byIdA.put(parameter.getParameterDefinitionId(), parameter));
+        paramsB.forEach(parameter -> byIdB.put(parameter.getParameterDefinitionId(), parameter));
+        var parameterIds = new LinkedHashSet<>(byIdA.keySet());
+        parameterIds.addAll(byIdB.keySet());
+
+        FlowPane changes = new FlowPane(8, 6);
+        for (int id : parameterIds) {
+            RunParameterSnapshot a = byIdA.get(id);
+            RunParameterSnapshot b = byIdB.get(id);
+            if (a != null && b != null && a.getValue() == b.getValue()) {
+                continue;
+            }
+            RunParameterSnapshot parameter = a != null ? a : b;
+            String valueA = a == null ? "—" : Double.toString(a.getValue());
+            String valueB = b == null ? "—" : Double.toString(b.getValue());
+            String unit = parameter.getUnit();
+            String suffix = unit == null || unit.isBlank() ? "" : " " + unit;
+            Label change = new Label(parameter.getParameterName() + ": " + valueA + " → " + valueB + suffix);
+            change.getStyleClass().add("ml-diff-pill");
+            change.setMaxWidth(240);
+            change.setWrapText(true);
+            changes.getChildren().add(change);
+        }
+        if (changes.getChildren().isEmpty()) {
+            Label empty = new Label(parameterIds.isEmpty()
+                    ? "Bu çalıştırmalar için parametre snapshot’ı bulunamadı."
+                    : "Girdi parametreleri aynı");
+            empty.getStyleClass().add("ml-text-secondary");
+            empty.setWrapText(true);
+            strip.getChildren().add(empty);
+        } else {
+            strip.getChildren().add(changes);
+        }
+        return strip;
     }
 
     private static FlowPane buildDiffCards(List<RunMetric> metricsA, List<RunMetric> metricsB) {

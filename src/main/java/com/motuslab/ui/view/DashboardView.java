@@ -746,15 +746,12 @@ public class DashboardView extends BorderPane {
 
         long version = workspaceVersion;
         long selection = runSelectionVersion;
-        Map<Integer, String> submittedTexts = detailPane.getParameterTexts();
-        Map<Integer, Double> values;
         detailPane.clearFeedback();
-        try {
-            values = detailPane.readParameterValues();
-        } catch (NumberFormatException ex) {
-            detailPane.showFeedback("Tüm parametreler geçerli bir sayı olmalıdır.", true);
+        if (!detailPane.validateParametersForSubmission()) {
             return false;
         }
+        Map<Integer, String> submittedTexts = detailPane.getParameterTexts();
+        Map<Integer, Double> values = detailPane.readParameterValues();
 
         parameterWrites.add(experimentId);
         detailPane.setSavingParameters(true);

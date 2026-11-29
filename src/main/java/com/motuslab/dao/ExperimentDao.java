@@ -132,7 +132,7 @@ public class ExperimentDao {
     public List<ExperimentParameter> findParametersByExperimentId(int experimentId) {
         String sql = """
                 SELECT ep.id, ep.experiment_id, ep.parameter_definition_id,
-                       pd.code, pd.name, pd.unit, ep.value, pd.min_value, pd.max_value
+                       pd.code, pd.name, pd.unit, ep.value, pd.default_value, pd.min_value, pd.max_value
                 FROM experiment_parameters ep
                 JOIN parameter_definitions pd ON pd.id = ep.parameter_definition_id
                 WHERE ep.experiment_id = ?
@@ -154,6 +154,7 @@ public class ExperimentDao {
                     param.setParameterName(rs.getString("name"));
                     param.setUnit(rs.getString("unit"));
                     param.setValue(rs.getDouble("value"));
+                    param.setDefaultValue(rs.getDouble("default_value"));
                     param.setMinValue(rs.getObject("min_value", Double.class));
                     param.setMaxValue(rs.getObject("max_value", Double.class));
                     list.add(param);

@@ -14,8 +14,10 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Slider;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
@@ -55,7 +57,11 @@ public class PlaybackPane extends BorderPane {
 
     private final Button playPauseBtn = new Button("Oynat", UiHelper.icon(Feather.PLAY, 14, "ml-icon-light"));
     private final Button resetBtn = new Button("", UiHelper.icon(Feather.ROTATE_CCW, 14));
+    private final Button stepBackBtn = new Button("", UiHelper.icon(Feather.SKIP_BACK, 14));
+    private final Button stepForwardBtn = new Button("", UiHelper.icon(Feather.SKIP_FORWARD, 14));
     private final Slider scrubber = new Slider(0, 1, 0);
+    private final Label timeLabel = new Label();
+    private final ToggleButton equalScaleBtn = new ToggleButton("Eşit Eksen Ölçeği");
     private final ComboBox<String> speedBox = new ComboBox<>(
             FXCollections.observableArrayList("0.25x", "0.5x", "1x", "2x")
     );
@@ -137,8 +143,12 @@ public class PlaybackPane extends BorderPane {
 
         resetBtn.getStyleClass().add("ml-btn-secondary");
         resetBtn.setTooltip(new Tooltip("Başa Sar"));
+        resetBtn.setAccessibleText("Başa Sar");
         resetBtn.setDisable(true);
         resetBtn.setOnAction(e -> reset());
+
+        configureStepButton(stepBackBtn, "Bir Örnek Geri", -1);
+        configureStepButton(stepForwardBtn, "Bir Örnek İleri", 1);
 
         scrubber.setDisable(true);
         HBox.setHgrow(scrubber, Priority.ALWAYS);
@@ -148,19 +158,41 @@ public class PlaybackPane extends BorderPane {
             }
             currentIndex = Math.max(0, Math.min(samples.size() - 1, (int) Math.round(n.doubleValue())));
             simTime = samples.get(currentIndex).getTimeSeconds();
+            updateTimeline();
             drawFrame();
         });
+        timeLabel.getStyleClass().addAll("ml-mono", "ml-text-secondary");
+        timeLabel.setMinWidth(Region.USE_PREF_SIZE);
 
         speedBox.getSelectionModel().select("1x");
         speedBox.setPrefWidth(82);
 
-        HBox controls = new HBox(10, playPauseBtn, resetBtn, scrubber, speedBox);
-        controls.setAlignment(Pos.CENTER_LEFT);
+        equalScaleBtn.getStyleClass().add("ml-mode-btn");
+        equalScaleBtn.setTooltip(new Tooltip("X ve Y eksenlerinde 1 metre aynı uzunlukta gösterilir."));
+        equalScaleBtn.managedProperty().bind(equalScaleBtn.visibleProperty());
+        equalScaleBtn.setVisible(false);
+        equalScaleBtn.selectedProperty().addListener((obs, oldValue, selected) -> redrawLayers());
+
+        HBox transport = new HBox(6, playPauseBtn, resetBtn, stepBackBtn, stepForwardBtn);
+        transport.setAlignment(Pos.CENTER_LEFT);
+        FlowPane playbackActions = new FlowPane(10, 8, transport, speedBox, equalScaleBtn);
+        playbackActions.setAlignment(Pos.CENTER_LEFT);
+        HBox timeline = new HBox(10, scrubber, timeLabel);
+        timeline.setAlignment(Pos.CENTER_LEFT);
+        VBox controls = new VBox(8, playbackActions, timeline);
         controls.getStyleClass().add("ml-card");
+        updateTimeline();
 
         VBox bottomWrap = new VBox(controls);
         bottomWrap.setPadding(new Insets(12, 0, 0, 0));
         setBottom(bottomWrap);
+    }
+
+    private void configureStepButton(Button button, String label, int offset) {
+        button.getStyleClass().add("ml-btn-secondary");
+        button.setTooltip(new Tooltip(label));
+        button.setAccessibleText(label);
+        button.setOnAction(event -> step(offset));
     }
 
     public void load(Experiment experiment, SimulationRun run, List<RunSample> runSamples) {
@@ -175,6 +207,7 @@ public class PlaybackPane extends BorderPane {
         simTime = samples.getFirst().getTimeSeconds();
         is2D = "PROJECTILE_2D".equals(experiment.getSimulationTypeCode())
                 || samples.getFirst().getPositionY() != null;
+        equalScaleBtn.setVisible(is2D);
 
         titleLabel.setText(experiment.getTitle() + " — " + run.getDisplayName());
         computeBounds();
@@ -186,6 +219,7 @@ public class PlaybackPane extends BorderPane {
         scrubber.setMax(Math.max(1, samples.size() - 1));
         scrubber.setValue(0);
         updatingSlider = false;
+        updateTimeline();
         redrawLayers();
     }
 
@@ -196,6 +230,7 @@ public class PlaybackPane extends BorderPane {
         stop();
         samples = List.of();
         currentIndex = 0;
+        equalScaleBtn.setVisible(false);
         emptyMessage = message;
         titleLabel.setText("Canlı Hareket Sahnesi");
         telemetryLabel.setText(message);
@@ -203,6 +238,7 @@ public class PlaybackPane extends BorderPane {
         resetBtn.setDisable(true);
         scrubber.setDisable(true);
         scrubber.setValue(0);
+        updateTimeline();
         redrawLayers();
     }
 
@@ -249,6 +285,26 @@ public class PlaybackPane extends BorderPane {
         syncScrubberAndDraw();
     }
 
+    private void step(int offset) {
+        int nextIndex = currentIndex + offset;
+        if (nextIndex < 0 || nextIndex >= samples.size()) {
+            return;
+        }
+        pause();
+        currentIndex = nextIndex;
+        simTime = samples.get(currentIndex).getTimeSeconds();
+        syncScrubberAndDraw();
+    }
+
+    private void updateTimeline() {
+        stepBackBtn.setDisable(currentIndex == 0);
+        stepForwardBtn.setDisable(currentIndex >= samples.size() - 1);
+        double startTime = samples.isEmpty() ? 0 : samples.getFirst().getTimeSeconds();
+        double elapsed = samples.isEmpty() ? 0 : samples.get(currentIndex).getTimeSeconds() - startTime;
+        double duration = samples.isEmpty() ? 0 : samples.getLast().getTimeSeconds() - startTime;
+        timeLabel.setText(String.format(Locale.US, "%.2f s / %.2f s", elapsed, duration));
+    }
+
     private double getSpeedMultiplier() {
         String val = speedBox.getValue();
         if (val == null) return 1.0;
@@ -270,9 +326,10 @@ public class PlaybackPane extends BorderPane {
         for (RunSample s : samples) {
             minX = Math.min(minX, s.getPositionX());
             maxX = Math.max(maxX, s.getPositionX());
-            if (is2D && s.getPositionY() != null) {
-                minY = Math.min(minY, s.getPositionY());
-                maxY = Math.max(maxY, s.getPositionY());
+            if (is2D) {
+                double y = s.getPositionY() != null ? s.getPositionY() : 0.0;
+                minY = Math.min(minY, y);
+                maxY = Math.max(maxY, y);
             }
             double vy = s.getVelocityY() != null ? s.getVelocityY() : 0.0;
             maxSpeed = Math.max(maxSpeed, Math.hypot(s.getVelocityX(), vy));
@@ -291,6 +348,7 @@ public class PlaybackPane extends BorderPane {
         updatingSlider = true;
         scrubber.setValue(currentIndex);
         updatingSlider = false;
+        updateTimeline();
         drawFrame();
     }
 
@@ -336,6 +394,20 @@ public class PlaybackPane extends BorderPane {
     }
 
     private void drawBackground(GraphicsContext gc, double plotW, double plotH) {
+        double spanX = maxX - minX;
+        double spanY = maxY - minY;
+        double viewMinX = minX;
+        double viewMinY = minY;
+        if (is2D && equalScaleBtn.isSelected()) {
+            double pixelsPerMetre = Math.min(plotW / spanX, plotH / spanY);
+            double viewSpanX = plotW / pixelsPerMetre;
+            double viewSpanY = plotH / pixelsPerMetre;
+            viewMinX -= (viewSpanX - spanX) / 2;
+            viewMinY -= (viewSpanY - spanY) / 2;
+            spanX = viewSpanX;
+            spanY = viewSpanY;
+        }
+
         gc.setStroke(Color.rgb(32, 45, 62, 0.08));
         gc.setLineWidth(1.0);
         int gridLines = 5;
@@ -355,8 +427,9 @@ public class PlaybackPane extends BorderPane {
         gc.beginPath();
         for (int i = 0; i < samples.size(); i++) {
             RunSample sample = samples.get(i);
-            screenX[i] = mapX(sample.getPositionX(), plotW);
-            screenY[i] = mapY(is2D && sample.getPositionY() != null ? sample.getPositionY() : 0.0, plotH);
+            double y = is2D && sample.getPositionY() != null ? sample.getPositionY() : 0.0;
+            screenX[i] = PAD_LEFT + (sample.getPositionX() - viewMinX) / spanX * plotW;
+            screenY[i] = PAD_TOP + plotH - (y - viewMinY) / spanY * plotH;
             if (i == 0) {
                 gc.moveTo(screenX[i], screenY[i]);
             } else {
@@ -367,11 +440,11 @@ public class PlaybackPane extends BorderPane {
 
         gc.setFill(Color.web("#706A75"));
         gc.setFont(Font.font("JetBrains Mono", 11));
-        gc.fillText(String.format(Locale.US, "x: %.1f m", minX), PAD_LEFT, PAD_TOP + plotH + 18);
-        gc.fillText(String.format(Locale.US, "%.1f m", maxX), PAD_LEFT + plotW - 48, PAD_TOP + plotH + 18);
+        gc.fillText(String.format(Locale.US, "x: %.1f m", viewMinX), PAD_LEFT, PAD_TOP + plotH + 18);
+        gc.fillText(String.format(Locale.US, "%.1f m", viewMinX + spanX), PAD_LEFT + plotW - 48, PAD_TOP + plotH + 18);
         if (is2D) {
-            gc.fillText(String.format(Locale.US, "%.1f m", maxY), 6, PAD_TOP + 10);
-            gc.fillText(String.format(Locale.US, "%.1f m", minY), 6, PAD_TOP + plotH);
+            gc.fillText(String.format(Locale.US, "%.1f m", viewMinY + spanY), 6, PAD_TOP + 10);
+            gc.fillText(String.format(Locale.US, "%.1f m", viewMinY), 6, PAD_TOP + plotH);
         }
     }
 
@@ -443,11 +516,4 @@ public class PlaybackPane extends BorderPane {
         }
     }
 
-    private double mapX(double x, double plotW) {
-        return PAD_LEFT + ((x - minX) / (maxX - minX)) * plotW;
-    }
-
-    private double mapY(double y, double plotH) {
-        return PAD_TOP + plotH - ((y - minY) / (maxY - minY)) * plotH;
-    }
 }

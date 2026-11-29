@@ -9,6 +9,7 @@ public class ExperimentParameter {
     private String parameterName;
     private String unit;
     private double value;
+    private double defaultValue;
     private Double minValue;
     private Double maxValue;
 
@@ -69,6 +70,14 @@ public class ExperimentParameter {
 
     public void setValue(double value) {
         this.value = value;
+    }
+
+    public double getDefaultValue() {
+        return defaultValue;
+    }
+
+    public void setDefaultValue(double defaultValue) {
+        this.defaultValue = defaultValue;
     }
 
     public Double getMinValue() {
