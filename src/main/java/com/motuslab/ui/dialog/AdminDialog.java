@@ -8,6 +8,8 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.Dialog;
 import javafx.stage.Window;
 
+import static com.motuslab.ui.I18n.bind;
+
 public final class AdminDialog {
 
     private AdminDialog() {
@@ -20,7 +22,7 @@ public final class AdminDialog {
 
         Dialog<Void> dialog = new Dialog<>();
         dialog.initOwner(owner);
-        dialog.setTitle("Yönetim");
+        bind(dialog.titleProperty(), "ui.administration");
         dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
         dialog.setResizable(true);
         UiHelper.styleDialog(dialog);

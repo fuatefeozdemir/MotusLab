@@ -10,6 +10,7 @@ import com.motuslab.ui.view.AuthView;
 import com.motuslab.ui.view.DashboardView;
 import com.motuslab.ui.component.WindowTitleBar;
 import com.motuslab.ui.UiTheme;
+import com.motuslab.ui.I18n;
 import javafx.application.Application;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
@@ -42,6 +43,7 @@ public class MainApp extends Application {
     public void start(Stage stage) {
         this.primaryStage = stage;
         UiTheme.apply(preferences.theme());
+        I18n.useLanguage(preferences.language());
 
         primaryStage.initStyle(StageStyle.UNDECORATED);
         primaryStage.setTitle("MotusLab");

@@ -35,12 +35,20 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import org.kordamp.ikonli.feather.Feather;
 
-import java.time.format.DateTimeFormatter;
+import java.util.function.Supplier;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
+
+import static com.motuslab.ui.I18n.bind;
+import static com.motuslab.ui.I18n.dateFormat;
+import static com.motuslab.ui.I18n.localized;
+import static com.motuslab.ui.I18n.observe;
+import static com.motuslab.ui.I18n.runName;
+import static com.motuslab.ui.I18n.tr;
+import static com.motuslab.ui.I18n.translateCode;
 
 public class ExperimentDetailPane extends BorderPane {
 
@@ -61,11 +69,10 @@ public class ExperimentDetailPane extends BorderPane {
     ) {
     }
 
-    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
     private static final PseudoClass MODIFIED = PseudoClass.getPseudoClass("modified");
     private static final PseudoClass INVALID = PseudoClass.getPseudoClass("invalid");
-    private static final String RUNNING_MESSAGE = "Simülasyon çalışıyor…";
-    private static final String SAVING_MESSAGE = "Parametreler kaydediliyor…";
+    private static final String RUNNING_MESSAGE = "simulation.running";
+    private static final String SAVING_MESSAGE = "parameters.saving";
 
     private final RunResultPane runResultPane;
     private final RunActionsPane runActions;
@@ -77,16 +84,16 @@ public class ExperimentDetailPane extends BorderPane {
     private final Label feedbackLabel = new Label();
     private final ProgressIndicator statusProgress = new ProgressIndicator();
     private final HBox feedbackRow = new HBox(8, statusProgress, feedbackLabel);
-    private final Label unsavedLabel = new Label("● Kaydedilmemiş değişiklikler");
+    private final Label unsavedLabel = localized(new Label(), "ui.unsavedChanges");
     private final Map<Integer, ParameterInput> parameterInputs = new LinkedHashMap<>();
     private final Map<Integer, String> savedParameterTexts = new LinkedHashMap<>();
 
     private record ParameterInput(ExperimentParameter parameter, TextField field, VBox row, Label error) {}
 
-    private final ToggleButton chartsModeBtn = new ToggleButton("Grafikler", UiHelper.icon(Feather.TRENDING_UP, 13));
-    private final ToggleButton playbackModeBtn = new ToggleButton("Canlı Sahne", UiHelper.icon(Feather.PLAY_CIRCLE, 13));
-    private final ToggleButton compareModeBtn = new ToggleButton("Karşılaştır", UiHelper.icon(Feather.GIT_MERGE, 13));
-    private final ToggleButton focusModeBtn = new ToggleButton("İnceleme Modu", UiHelper.icon(Feather.MAXIMIZE_2, 13));
+    private final ToggleButton chartsModeBtn = localized(new ToggleButton("", UiHelper.icon(Feather.TRENDING_UP, 13)), "mode.charts");
+    private final ToggleButton playbackModeBtn = localized(new ToggleButton("", UiHelper.icon(Feather.PLAY_CIRCLE, 13)), "mode.playback");
+    private final ToggleButton compareModeBtn = localized(new ToggleButton("", UiHelper.icon(Feather.GIT_MERGE, 13)), "mode.compare");
+    private final ToggleButton focusModeBtn = localized(new ToggleButton("", UiHelper.icon(Feather.MAXIMIZE_2, 13)), "focus.title");
     private ToggleButton activeMode = chartsModeBtn;
 
     private final StackPane modeContainer = new StackPane();
@@ -118,6 +125,7 @@ public class ExperimentDetailPane extends BorderPane {
         this.playbackPane = playbackPane;
         this.comparisonView = comparisonView;
         this.actions = actions;
+        observe(this, this::refreshParameterState);
 
         feedbackLabel.setMinWidth(0);
         feedbackLabel.setMaxWidth(Double.MAX_VALUE);
@@ -137,7 +145,7 @@ public class ExperimentDetailPane extends BorderPane {
         statusProgress.managedProperty().bind(statusProgress.visibleProperty());
         UiHelper.clearFeedback(feedbackLabel);
         focusModeBtn.getStyleClass().add("ml-mode-btn");
-        focusModeBtn.setTooltip(new Tooltip("İnceleme Modu · Esc ile çık"));
+        focusModeBtn.setTooltip(localized(new Tooltip(), "ui.focusModeEscToExit"));
         focusModeBtn.setOnAction(event -> actions.onToggleFocusMode().run());
 
         unsavedLabel.getStyleClass().add("ml-unsaved-indicator");
@@ -148,7 +156,7 @@ public class ExperimentDetailPane extends BorderPane {
     }
 
     private void configureRunSelector() {
-        runSelector.setPromptText("Çalıştırma seçin");
+        bind(runSelector.promptTextProperty(), "ui.selectARun");
         runSelector.setMinWidth(92);
         runSelector.setPrefWidth(184);
         runSelector.setCellFactory(lv -> createRunCell());
@@ -255,8 +263,9 @@ public class ExperimentDetailPane extends BorderPane {
         parametersValid = true;
     }
 
-    public void showWorkspaceMessage(String message) {
-        Label label = new Label(message);
+    public void showWorkspaceMessage(Supplier<String> message) {
+        Label label = new Label();
+        bind(label.textProperty(), message);
         label.setWrapText(true);
         label.getStyleClass().add("ml-text-muted");
         StackPane placeholder = new StackPane(label);
@@ -282,18 +291,22 @@ public class ExperimentDetailPane extends BorderPane {
         Label titleLabel = new Label(experiment.getTitle());
         titleLabel.getStyleClass().add("ml-page-title");
 
-        Label simTypeBadge = new Label(experiment.getSimulationTypeName());
+        Label simTypeBadge = new Label();
+        bind(simTypeBadge.textProperty(), () -> translateCode("simulation", experiment.getSimulationTypeCode(),
+                experiment.getSimulationTypeName()));
         simTypeBadge.getStyleClass().add("ml-badge");
 
         HBox titleRow = new HBox(10, titleLabel, simTypeBadge);
         titleRow.setAlignment(Pos.CENTER_LEFT);
         if (isArchived) {
-            Label archiveBadge = new Label("ARŞİV");
+            Label archiveBadge = localized(new Label(), "ui.archived");
             archiveBadge.getStyleClass().add("ml-badge-warning");
             titleRow.getChildren().add(archiveBadge);
         }
 
-        Label ownerMeta = new Label("@" + experiment.getOwnerUsername() + " · " + permission);
+        Label ownerMeta = new Label();
+        bind(ownerMeta.textProperty(), () -> "@" + experiment.getOwnerUsername() + " · "
+                + translateCode("role", permission, permission));
         ownerMeta.getStyleClass().addAll("ml-text-muted", "ml-mono");
 
         VBox titleBlock = new VBox(3, titleRow, ownerMeta);
@@ -311,7 +324,7 @@ public class ExperimentDetailPane extends BorderPane {
         actionBox.setAlignment(Pos.CENTER_RIGHT);
 
         if (canRun) {
-            runSimButton = new Button("Çalıştır", UiHelper.icon(Feather.PLAY, 14, "ml-icon-light"));
+            runSimButton = localized(new Button("", UiHelper.icon(Feather.PLAY, 14, "ml-icon-light")), "ui.run");
             runSimButton.getStyleClass().add("ml-btn-primary");
             runSimButton.setGraphicTextGap(6);
             runSimButton.setOnAction(e -> actions.onRunSimulation().run());
@@ -331,7 +344,7 @@ public class ExperimentDetailPane extends BorderPane {
         modeBar.getStyleClass().add("ml-mode-bar");
         modeBar.setAlignment(Pos.CENTER_LEFT);
 
-        Label runLabel = new Label("Çalıştırma:");
+        Label runLabel = localized(new Label(), "run.label");
         runLabel.getStyleClass().add("ml-text-muted");
         runLabel.setLabelFor(runSelector);
         HBox runGroup = new HBox(8, runLabel, runSelector, runActions);
@@ -505,20 +518,20 @@ public class ExperimentDetailPane extends BorderPane {
 
     private static String validateParameterValue(ExperimentParameter parameter, double value) {
         if (!Double.isFinite(value)) {
-            return "Geçerli bir sayı girin.";
+            return tr("parameter.invalidNumber");
         }
         Double min = parameter.getMinValue();
         Double max = parameter.getMaxValue();
         String unit = parameter.getUnit();
         String suffix = unit == null || unit.isBlank() ? "" : " " + unit;
         if (min != null && max != null && (value < min || value > max)) {
-            return "Değer " + min + "–" + max + suffix + " aralığında olmalı.";
+            return tr("parameter.range", min, max + suffix);
         }
         if (min != null && value < min) {
-            return "En az " + min + suffix + " girin.";
+            return tr("parameter.minimum", min + suffix);
         }
         if (max != null && value > max) {
-            return "En fazla " + max + suffix + " girin.";
+            return tr("parameter.maximum", max + suffix);
         }
         return null;
     }
@@ -528,26 +541,24 @@ public class ExperimentDetailPane extends BorderPane {
         menu.getStyleClass().add("ml-btn-secondary");
 
         if (canEdit) {
-            MenuItem editItem = new MenuItem("Deneyi Düzenle", UiHelper.icon(Feather.EDIT_2, 14));
+            MenuItem editItem = localized(new MenuItem("", UiHelper.icon(Feather.EDIT_2, 14)), "ui.editExperiment");
             editItem.setOnAction(e -> actions.onEditExperiment().run());
             menu.getItems().add(editItem);
         }
         if (isOwner) {
             if (!isArchived) {
-                MenuItem shareItem = new MenuItem("Paylaş", UiHelper.icon(Feather.SHARE_2, 14));
+                MenuItem shareItem = localized(new MenuItem("", UiHelper.icon(Feather.SHARE_2, 14)), "ui.share");
                 shareItem.setOnAction(e -> actions.onShareExperiment().run());
                 menu.getItems().add(shareItem);
             }
-            MenuItem archiveItem = new MenuItem(
-                    isArchived ? "Arşivden Çıkar" : "Arşivle",
-                    UiHelper.icon(Feather.ARCHIVE, 14)
-            );
+            MenuItem archiveItem = localized(new MenuItem("", UiHelper.icon(Feather.ARCHIVE, 14)),
+                    isArchived ? "ui.restoreFromArchive" : "ui.archiveExperiment");
             archiveItem.setOnAction(e -> actions.onToggleArchive().accept(!isArchived));
             menu.getItems().add(archiveItem);
 
             menu.getItems().add(new SeparatorMenuItem());
 
-            MenuItem deleteItem = new MenuItem("Deneyi Sil", UiHelper.icon(Feather.TRASH_2, 14, "ml-icon-danger"));
+            MenuItem deleteItem = localized(new MenuItem("", UiHelper.icon(Feather.TRASH_2, 14, "ml-icon-danger")), "ui.deleteExperiment");
             deleteItem.setOnAction(e -> actions.onDeleteExperiment().run());
             menu.getItems().add(deleteItem);
         }
@@ -556,7 +567,7 @@ public class ExperimentDetailPane extends BorderPane {
     }
 
     private VBox buildParamsInspector(List<ExperimentParameter> params, boolean canEdit) {
-        Label kicker = new Label("PARAMETRELER");
+        Label kicker = localized(new Label(), "inspector.title");
         kicker.getStyleClass().add("ml-inspector-kicker");
 
         Region spHeader = new Region();
@@ -565,7 +576,7 @@ public class ExperimentDetailPane extends BorderPane {
         Button closeBtn = new Button("", UiHelper.icon(Feather.X, 14));
         closeBtn.getStyleClass().add("ml-icon-btn");
         closeBtn.setFocusTraversable(false);
-        closeBtn.setTooltip(new Tooltip("Paneli Gizle (Ctrl+I)"));
+        closeBtn.setTooltip(localized(new Tooltip(), "ui.hidePanelCtrli"));
         closeBtn.setOnAction(e -> actions.onToggleInspector().run());
 
         HBox header = new HBox(8, kicker, spHeader, closeBtn);
@@ -576,7 +587,8 @@ public class ExperimentDetailPane extends BorderPane {
         listBox.setPadding(new Insets(12, 10, 12, 10));
 
         for (ExperimentParameter param : params) {
-            Label nameLabel = new Label(param.getParameterName());
+            Label nameLabel = new Label();
+            bind(nameLabel.textProperty(), () -> translateCode("parameter", param.getParameterCode(), param.getParameterName()));
             nameLabel.getStyleClass().add("ml-text-bold");
             nameLabel.setWrapText(true);
             nameLabel.setMinWidth(0);
@@ -600,8 +612,9 @@ public class ExperimentDetailPane extends BorderPane {
             if (canEdit) {
                 Button defaultBtn = new Button("", UiHelper.icon(Feather.ROTATE_CCW, 13));
                 defaultBtn.getStyleClass().addAll("ml-icon-btn", "ml-param-reset");
-                defaultBtn.setTooltip(new Tooltip("Varsayılana Dön"));
-                defaultBtn.setAccessibleText("Varsayılana Dön — " + param.getParameterName());
+                defaultBtn.setTooltip(localized(new Tooltip(), "parameter.reset"));
+                bind(defaultBtn.accessibleTextProperty(), () -> tr("parameter.resetFor",
+                        translateCode("parameter", param.getParameterCode(), param.getParameterName())));
                 defaultBtn.setOnAction(e -> {
                     valueField.requestFocus();
                     valueField.setText(Double.toString(param.getDefaultValue()));
@@ -683,13 +696,13 @@ public class ExperimentDetailPane extends BorderPane {
         pane.setMaxWidth(420);
 
         if (canEdit) {
-            saveBtn = new Button("Parametreleri Kaydet", UiHelper.icon(Feather.SAVE, 14));
+            saveBtn = localized(new Button("", UiHelper.icon(Feather.SAVE, 14)), "ui.saveParameters");
             saveBtn.getStyleClass().add("ml-btn-secondary");
             saveBtn.setGraphicTextGap(6);
             saveBtn.setMaxWidth(Double.MAX_VALUE);
             saveBtn.setOnAction(e -> actions.onSaveParameters().run());
 
-            revertBtn = new Button("Son Kaydedilene Dön");
+            revertBtn = localized(new Button(), "ui.revertToSaved");
             revertBtn.getStyleClass().add("ml-btn-secondary");
             revertBtn.setMaxWidth(Double.MAX_VALUE);
             revertBtn.setOnAction(e -> revertParameters());
@@ -774,14 +787,14 @@ public class ExperimentDetailPane extends BorderPane {
         }
     }
 
-    public void showFeedback(String message, boolean isError) {
+    public void showFeedback(Supplier<String> message, boolean isError) {
         UiHelper.setFeedback(feedbackLabel, message, isError);
     }
 
     public void clearFeedback() {
         if (running || savingParameters) {
             feedbackLabel.getStyleClass().removeAll("ml-feedback-error", "ml-feedback-success");
-            feedbackLabel.setText(savingParameters ? SAVING_MESSAGE : RUNNING_MESSAGE);
+            bind(feedbackLabel.textProperty(), savingParameters ? SAVING_MESSAGE : RUNNING_MESSAGE);
             feedbackLabel.setManaged(true);
             feedbackLabel.setVisible(true);
         } else {
@@ -790,7 +803,7 @@ public class ExperimentDetailPane extends BorderPane {
     }
 
     private boolean isProgressMessage() {
-        return RUNNING_MESSAGE.equals(feedbackLabel.getText()) || SAVING_MESSAGE.equals(feedbackLabel.getText());
+        return tr(RUNNING_MESSAGE).equals(feedbackLabel.getText()) || tr(SAVING_MESSAGE).equals(feedbackLabel.getText());
     }
 
     private static ListCell<SimulationRun> createRunCell() {
@@ -798,14 +811,20 @@ public class ExperimentDetailPane extends BorderPane {
             @Override
             protected void updateItem(SimulationRun item, boolean empty) {
                 super.updateItem(item, empty);
+                textProperty().unbind();
                 if (empty || item == null) {
                     setText(null);
                     setTooltip(null);
                 } else {
-                    String time = item.getCreatedAt() != null ? item.getCreatedAt().format(DATE_FMT) : "-";
-                    setText(item.getDisplayName() + " · " + item.getStatus() + " (" + time + ")");
+                    bind(textProperty(), () -> {
+                        String time = item.getCreatedAt() != null ? item.getCreatedAt().format(dateFormat("date.time")) : "-";
+                        return runName(item) + " · " + translateCode("status", item.getStatus(), item.getStatus())
+                                + " (" + time + ")";
+                    });
                     String user = item.getTriggeredByUsername();
-                    setTooltip(new Tooltip(getText() + (user == null || user.isBlank() ? "" : " · @" + user)));
+                    Tooltip tooltip = new Tooltip();
+                    tooltip.textProperty().bind(textProperty().concat(user == null || user.isBlank() ? "" : " · @" + user));
+                    setTooltip(tooltip);
                 }
             }
         };

@@ -5,6 +5,7 @@ import com.motuslab.model.RunMetric;
 import com.motuslab.model.RunSample;
 import com.motuslab.model.SimulationRun;
 import com.motuslab.ui.UiHelper;
+import com.motuslab.ui.UiTasks;
 import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -23,7 +24,14 @@ import org.kordamp.ikonli.feather.Feather;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Supplier;
 import java.util.function.ToDoubleFunction;
+
+import static com.motuslab.ui.I18n.bind;
+import static com.motuslab.ui.I18n.localized;
+import static com.motuslab.ui.I18n.message;
+import static com.motuslab.ui.I18n.tr;
+import static com.motuslab.ui.I18n.translateCode;
 
 public class RunResultPane extends VBox {
 
@@ -39,9 +47,10 @@ public class RunResultPane extends VBox {
         getChildren().clear();
     }
 
-    public void showMessage(String message) {
+    public void showMessage(Supplier<String> message) {
         clear();
-        Label label = new Label(message);
+        Label label = new Label();
+        bind(label.textProperty(), message);
         label.setWrapText(true);
         label.getStyleClass().add("ml-text-muted");
         getChildren().setAll(label);
@@ -59,7 +68,9 @@ public class RunResultPane extends VBox {
         }
 
         if ("FAILED".equals(run.getStatus())) {
-            Label err = new Label("Hata: " + (run.getErrorMessage() != null ? run.getErrorMessage() : "Bilinmeyen hata"));
+            Label err = new Label();
+            bind(err.textProperty(), () -> tr("run.error", run.getErrorMessage() == null
+                    ? tr("ui.unknownError") : UiTasks.translateError(run.getErrorMessage())));
             err.getStyleClass().add("ml-feedback-error");
             err.setWrapText(true);
             getChildren().add(err);
@@ -76,18 +87,18 @@ public class RunResultPane extends VBox {
 
             if (is2D) {
                 VBox trajectoryCard = buildChartCard(
-                        "Yörünge (y - x)",
-                        "Cismin yatay menzil boyunca yükseklik profili · " + allSamples.size() + " örnek",
-                        "Konum x (m)", "Yükseklik y (m)", "m", "m",
+                        "ui.trajectoryYVsX",
+                        message("chart.rangeSamples", allSamples.size()),
+                        "ui.positionXM", "ui.heightYM", "m", "m",
                         chartSamples,
                         RunSample::getPositionX,
                         s -> s.getPositionY() != null ? s.getPositionY() : 0.0,
                         360
                 );
                 VBox speedCard = buildChartCard(
-                        "Hız Büyüklüğü - Zaman",
-                        "Anlık hız vektörü büyüklüğünün zamana göre değişimi",
-                        "Zaman (s)", "Hız (m/s)", "s", "m/s",
+                        "ui.speedVsTime",
+                        message("ui.instantaneousSpeedOverTime"),
+                        "ui.timeS", "ui.speedMs", "s", "m/s",
                         chartSamples,
                         RunSample::getTimeSeconds,
                         s -> Math.hypot(s.getVelocityX(), s.getVelocityY() != null ? s.getVelocityY() : 0.0),
@@ -96,18 +107,18 @@ public class RunResultPane extends VBox {
                 getChildren().addAll(trajectoryCard, speedCard);
             } else {
                 VBox posCard = buildChartCard(
-                        "Konum - Zaman",
-                        "Cismin x ekseni üzerindeki konum değişimi · " + allSamples.size() + " örnek",
-                        "Zaman (s)", "Konum x (m)", "s", "m",
+                        "ui.positionVsTime",
+                        message("chart.positionSamples", allSamples.size()),
+                        "ui.timeS", "ui.positionXM", "s", "m",
                         chartSamples,
                         RunSample::getTimeSeconds,
                         RunSample::getPositionX,
                         310
                 );
                 VBox velCard = buildChartCard(
-                        "Hız - Zaman",
-                        "Cismin anlık hızının zamana göre değişimi",
-                        "Zaman (s)", "Hız vx (m/s)", "s", "m/s",
+                        "ui.velocityVsTime",
+                        message("ui.instantaneousVelocityOverTime"),
+                        "ui.timeS", "ui.velocityVxMs", "s", "m/s",
                         chartSamples,
                         RunSample::getTimeSeconds,
                         RunSample::getVelocityX,
@@ -121,7 +132,8 @@ public class RunResultPane extends VBox {
     private VBox buildMetricsRow(List<RunMetric> metrics) {
         List<VBox> cards = new ArrayList<>();
         for (RunMetric m : metrics) {
-            Label name = new Label(formatMetricName(m.getMetricCode()));
+            Label name = new Label();
+            bind(name.textProperty(), () -> translateCode("metric", m.getMetricCode(), m.getMetricCode()));
             name.getStyleClass().add("ml-text-muted");
             name.setWrapText(true);
 
@@ -163,7 +175,7 @@ public class RunResultPane extends VBox {
     }
 
     private VBox buildChartCard(
-            String title, String subtitle,
+            String title, Supplier<String> subtitle,
             String xLabel, String yLabel,
             String xUnit, String yUnit,
             List<RunSample> samples,
@@ -172,11 +184,11 @@ public class RunResultPane extends VBox {
             double chartHeight
     ) {
         NumberAxis xAxis = new NumberAxis();
-        xAxis.setLabel(xLabel);
+        bind(xAxis.labelProperty(), xLabel);
         xAxis.setForceZeroInRange(false);
 
         NumberAxis yAxis = new NumberAxis();
-        yAxis.setLabel(yLabel);
+        bind(yAxis.labelProperty(), yLabel);
         yAxis.setForceZeroInRange(false);
 
         LineChart<Number, Number> chart = new LineChart<>(xAxis, yAxis);
@@ -191,9 +203,10 @@ public class RunResultPane extends VBox {
         }
         chart.getData().add(series);
 
-        Label titleLbl = new Label(title);
+        Label titleLbl = localized(new Label(), title);
         titleLbl.getStyleClass().add("ml-section-title");
-        Label subLbl = new Label(subtitle);
+        Label subLbl = new Label();
+        bind(subLbl.textProperty(), subtitle);
         subLbl.getStyleClass().add("ml-text-muted");
         VBox titleBox = new VBox(2, titleLbl, subLbl);
 
@@ -202,17 +215,17 @@ public class RunResultPane extends VBox {
 
         Button zoomInBtn = new Button("", UiHelper.icon(Feather.ZOOM_IN, 13));
         zoomInBtn.getStyleClass().add("ml-icon-btn");
-        zoomInBtn.setTooltip(new Tooltip("Yakınlaştır"));
+        zoomInBtn.setTooltip(localized(new Tooltip(), "ui.zoomIn"));
         zoomInBtn.setOnAction(e -> zoomAxes(xAxis, yAxis, 0.75));
 
         Button zoomOutBtn = new Button("", UiHelper.icon(Feather.ZOOM_OUT, 13));
         zoomOutBtn.getStyleClass().add("ml-icon-btn");
-        zoomOutBtn.setTooltip(new Tooltip("Uzaklaştır"));
+        zoomOutBtn.setTooltip(localized(new Tooltip(), "ui.zoomOut"));
         zoomOutBtn.setOnAction(e -> zoomAxes(xAxis, yAxis, 1.33));
 
         Button resetBtn = new Button("", UiHelper.icon(Feather.ROTATE_CCW, 13));
         resetBtn.getStyleClass().add("ml-icon-btn");
-        resetBtn.setTooltip(new Tooltip("Görünümü Sıfırla"));
+        resetBtn.setTooltip(localized(new Tooltip(), "ui.resetView"));
         resetBtn.setOnAction(e -> {
             xAxis.setAutoRanging(true);
             yAxis.setAutoRanging(true);
@@ -276,18 +289,4 @@ public class RunResultPane extends VBox {
         return result;
     }
 
-    private static String formatMetricName(String code) {
-        return switch (code) {
-            case "total_time" -> "Toplam Süre";
-            case "flight_time" -> "Uçuş Süresi";
-            case "final_position" -> "Son Konum";
-            case "displacement" -> "Yer Değiştirme";
-            case "range" -> "Menzil";
-            case "max_height" -> "Maks. Yükseklik";
-            case "final_velocity" -> "Son Hız";
-            case "impact_speed" -> "Çarpma Hızı";
-            case "max_speed" -> "Maks. Hız";
-            default -> code;
-        };
-    }
 }

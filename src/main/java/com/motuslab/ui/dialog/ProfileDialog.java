@@ -15,6 +15,11 @@ import javafx.scene.control.TitledPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
 
+import static com.motuslab.ui.I18n.bind;
+import static com.motuslab.ui.I18n.localized;
+import static com.motuslab.ui.I18n.message;
+import static com.motuslab.ui.I18n.tr;
+
 public final class ProfileDialog {
 
     private ProfileDialog() {
@@ -23,12 +28,13 @@ public final class ProfileDialog {
     public static void show(Window owner, User currentUser, AdminService adminService) {
         Dialog<Void> dialog = new Dialog<>();
         dialog.initOwner(owner);
-        dialog.setTitle("Profilim");
+        bind(dialog.titleProperty(), "ui.myProfile");
         dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
         dialog.setResizable(true);
         UiHelper.styleDialog(dialog);
 
-        Label name = new Label(displayName(currentUser));
+        Label name = new Label();
+        bind(name.textProperty(), () -> displayName(currentUser));
         name.getStyleClass().add("ml-page-title");
         name.setWrapText(true);
         Label username = new Label("@" + currentUser.getUsername());
@@ -40,23 +46,23 @@ public final class ProfileDialog {
         Label accountFeedback = new Label();
         accountFeedback.setWrapText(true);
         UiHelper.clearFeedback(accountFeedback);
-        Button save = new Button("Kaydet");
+        Button save = localized(new Button(), "ui.save");
         save.getStyleClass().add("ml-btn-primary");
-        VBox account = new VBox(10, field("Ad Soyad", nameField), field("E-posta", emailField), save, accountFeedback);
+        VBox account = new VBox(10, field("ui.fullName", nameField), field("account.email", emailField), save, accountFeedback);
         account.getStyleClass().add("ml-card");
 
         PasswordField currentPassword = new PasswordField();
         PasswordField newPassword = new PasswordField();
         PasswordField confirmPassword = new PasswordField();
-        Button changePassword = new Button("Şifreyi Güncelle");
+        Button changePassword = localized(new Button(), "ui.updatePassword");
         changePassword.getStyleClass().add("ml-btn-primary");
         Label passwordFeedback = new Label();
         passwordFeedback.setWrapText(true);
         UiHelper.clearFeedback(passwordFeedback);
-        VBox passwordFields = new VBox(10, field("Mevcut Şifre", currentPassword),
-                field("Yeni Şifre (en az 6 karakter)", newPassword), field("Yeni Şifreyi Onayla", confirmPassword),
+        VBox passwordFields = new VBox(10, field("ui.currentPassword", currentPassword),
+                field("ui.newPasswordAtLeast6Characters", newPassword), field("ui.confirmNewPassword", confirmPassword),
                 changePassword, passwordFeedback);
-        TitledPane password = new TitledPane("Şifreyi Değiştir", passwordFields);
+        TitledPane password = localized(new TitledPane("", passwordFields), "ui.changePassword");
         password.setExpanded(false);
         password.setAnimated(false);
 
@@ -77,10 +83,10 @@ public final class ProfileDialog {
             String requestedName = nameField.getText();
             String requestedEmail = emailField.getText();
             submit(sections, accountFeedback, () -> adminService.updateOwnProfile(requestedName, requestedEmail), () -> {
-                name.setText(displayName(currentUser));
+                bind(name.textProperty(), () -> displayName(currentUser));
                 nameField.setText(currentUser.getFullName() == null ? "" : currentUser.getFullName());
                 emailField.setText(currentUser.getEmail());
-                UiHelper.setFeedback(accountFeedback, "Profil kaydedildi.", false);
+                UiHelper.setFeedback(accountFeedback, message("ui.profileSaved"), false);
             });
         });
         changePassword.setOnAction(event -> {
@@ -91,7 +97,7 @@ public final class ProfileDialog {
                 currentPassword.clear();
                 newPassword.clear();
                 confirmPassword.clear();
-                UiHelper.setFeedback(passwordFeedback, "Şifre güncellendi.", false);
+                UiHelper.setFeedback(passwordFeedback, message("ui.passwordUpdated"), false);
             });
         });
 
@@ -99,19 +105,19 @@ public final class ProfileDialog {
     }
 
     private static VBox field(String text, TextField input) {
-        Label label = new Label(text);
+        Label label = localized(new Label(), text);
         label.setLabelFor(input);
         return new VBox(5, label, input);
     }
 
     private static String displayName(User user) {
         String fullName = user.getFullName();
-        return fullName == null || fullName.isBlank() ? "Hesap Bilgileri" : fullName;
+        return fullName == null || fullName.isBlank() ? tr("ui.accountDetails") : fullName;
     }
 
     private static void submit(VBox sections, Label feedback, Runnable work, Runnable onSuccess) {
         sections.setDisable(true);
-        UiHelper.setFeedback(feedback, "Kaydediliyor…", false);
+        UiHelper.setFeedback(feedback, message("ui.saving"), false);
         UiTasks.run(() -> {
             work.run();
             return null;
@@ -120,7 +126,7 @@ public final class ProfileDialog {
             onSuccess.run();
         }, error -> {
             sections.setDisable(false);
-            UiHelper.setFeedback(feedback, UiTasks.errorMessage(error), true);
+            UiHelper.setFeedback(feedback, () -> UiTasks.errorMessage(error), true);
         });
     }
 }

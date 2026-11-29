@@ -1,6 +1,7 @@
 package com.motuslab.model;
 
 public record SimulationTypeStat(
+        String simulationTypeCode,
         String simulationTypeName,
         int experimentCount,
         int totalRuns,

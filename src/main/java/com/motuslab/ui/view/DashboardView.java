@@ -59,6 +59,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.function.Supplier;
+
+import static com.motuslab.ui.I18n.message;
+import static com.motuslab.ui.I18n.observe;
+import static com.motuslab.ui.I18n.runName;
+import static com.motuslab.ui.I18n.tr;
+import static com.motuslab.ui.I18n.translateCode;
 
 public class DashboardView extends BorderPane {
 
@@ -222,12 +229,17 @@ public class DashboardView extends BorderPane {
         setRight(rightToolBar);
         setBottom(statusBar);
         getChildren().add(commandPalette);
+        observe(this, () -> {
+            if (commandPalette.isVisible()) {
+                commandPalette.setEntries(commandEntries());
+            }
+        });
 
         activityBar.setExplorerOpen(true);
         activityBar.setDrawerOpen(false);
         rightToolBar.setInspectorOpen(true);
 
-        statusBar.setContext("Hazır", "Deneyler yükleniyor...");
+        statusBar.setContext(message("workspace.ready"), message("overview.loading"));
         refreshExperiments();
 
         EventHandler<KeyEvent> shortcuts = this::handleShortcut;
@@ -261,16 +273,16 @@ public class DashboardView extends BorderPane {
         List<CommandPalette.Entry> entries = new ArrayList<>();
         if (workspace != null) {
             if (workspace.canStartSimulation()) {
-                entries.add(new CommandPalette.Entry("Aktif Deneyi Çalıştır", "Komut", workspace::handleRunSimulation));
+                entries.add(new CommandPalette.Entry(tr("ui.runActiveExperiment"), tr("palette.command"), workspace::handleRunSimulation));
             }
-            entries.add(new CommandPalette.Entry("Grafikler", "Görünüm", () -> workspace.showMode(Mode.CHARTS)));
-            entries.add(new CommandPalette.Entry("Canlı Sahne", "Görünüm", () -> workspace.showMode(Mode.PLAYBACK)));
-            entries.add(new CommandPalette.Entry("Karşılaştır", "Görünüm", () -> workspace.showMode(Mode.COMPARISON)));
-            String focusAction = focusLayout == null ? "İnceleme Modunu Aç" : "İnceleme Modundan Çık";
-            entries.add(new CommandPalette.Entry(focusAction, "Komut", this::toggleFocusMode));
+            entries.add(new CommandPalette.Entry(tr("mode.charts"), tr("palette.view"), () -> workspace.showMode(Mode.CHARTS)));
+            entries.add(new CommandPalette.Entry(tr("mode.playback"), tr("palette.view"), () -> workspace.showMode(Mode.PLAYBACK)));
+            entries.add(new CommandPalette.Entry(tr("mode.compare"), tr("palette.view"), () -> workspace.showMode(Mode.COMPARISON)));
+            String focusAction = focusLayout == null ? tr("ui.enterFocusMode") : tr("ui.exitFocusMode");
+            entries.add(new CommandPalette.Entry(focusAction, tr("palette.command"), this::toggleFocusMode));
         }
         for (Experiment experiment : cachedExperiments) {
-            entries.add(new CommandPalette.Entry(experiment.getTitle(), "Deney", () -> openExperimentWorkspace(experiment)));
+            entries.add(new CommandPalette.Entry(experiment.getTitle(), tr("experiment.name"), () -> openExperimentWorkspace(experiment)));
         }
         return entries;
     }
@@ -285,8 +297,8 @@ public class DashboardView extends BorderPane {
 
     public void confirmLogout() {
         if (onLogout != null && UiHelper.showConfirm(
-                "Oturumu Kapat", "Oturumunuzu kapatmak istiyor musunuz?",
-                "Kaydedilmemiş parametre değişiklikleri varsa kaybolacaktır.")) {
+                "ui.signOut", message("ui.doYouWantToSignOut"),
+                "ui.anyUnsavedParameterChangesWillBeLost")) {
             onLogout.run();
         }
     }
@@ -316,7 +328,7 @@ public class DashboardView extends BorderPane {
         overviewView.setVisible(!hasTabs);
         overviewView.setManaged(!hasTabs);
         if (!hasTabs) {
-            statusBar.setContext("Hazır", cachedExperiments.size() + " deney");
+            statusBar.setContext(message("workspace.ready"), message("workspace.experimentCount", cachedExperiments.size()));
         }
     }
 
@@ -490,7 +502,7 @@ public class DashboardView extends BorderPane {
 
         if (activeWorkspace == null) {
             exitFocusMode();
-            statusBar.setContext("Hazır", cachedExperiments.size() + " deney");
+            statusBar.setContext(message("workspace.ready"), message("workspace.experimentCount", cachedExperiments.size()));
             return;
         }
         activeWorkspace.activate();
@@ -512,9 +524,9 @@ public class DashboardView extends BorderPane {
             return;
         }
         String mode = switch (recentMode()) {
-            case CHARTS -> "Grafikler";
-            case PLAYBACK -> "Canlı Sahne";
-            case COMPARISON -> "Karşılaştır";
+            case CHARTS -> "mode.charts";
+            case PLAYBACK -> "mode.playback";
+            case COMPARISON -> "mode.compare";
         };
         overviewView.setRecentWorkspace(experiment, mode, this::resumeRecentWorkspace);
     }
@@ -579,16 +591,16 @@ public class DashboardView extends BorderPane {
                 commandPalette.setEntries(commandEntries());
             }
             if (activeWorkspace == null) {
-                statusBar.setContext("Hazır", experiments.size() + " deney");
+                statusBar.setContext(message("workspace.ready"), message("workspace.experimentCount", experiments.size()));
             }
         }, error -> {
             if (cachedExperiments.isEmpty()) {
-                overviewView.showCatalogMessage("Deneyler yüklenemedi.");
+                overviewView.showCatalogMessage("ui.couldNotLoadExperiments");
             }
             if (activeWorkspace == null) {
-                statusBar.setContext("Hazır", "Deneyler yüklenemedi");
+                statusBar.setContext(message("workspace.ready"), message("overview.failed"));
             }
-            UiHelper.showError("Deneyler yüklenemedi", UiTasks.errorMessage(error));
+            UiHelper.showError("overview.failed", () -> UiTasks.errorMessage(error));
         });
     }
 
@@ -621,7 +633,7 @@ public class DashboardView extends BorderPane {
             return null;
         }, ignored -> refreshExperiments(), error -> {
             if (context == activeWorkspace) {
-                UiHelper.showError("İşlem başarısız", UiTasks.errorMessage(error));
+                UiHelper.showError("ui.operationFailed", () -> UiTasks.errorMessage(error));
             }
         });
     }
@@ -631,9 +643,7 @@ public class DashboardView extends BorderPane {
             return;
         }
         boolean confirmed = UiHelper.showConfirm(
-                "Deneyi Sil",
-                target.getTitle(),
-                "Bu deney ve tüm çalıştırma geçmişi kalıcı olarak silinecek. Emin misiniz?"
+                "ui.deleteExperiment", target::getTitle, "experiment.deleteConfirmation"
         );
         if (confirmed) {
             int experimentId = target.getId();
@@ -650,7 +660,7 @@ public class DashboardView extends BorderPane {
                 refreshExperiments();
             }, error -> {
                 if (context == activeWorkspace) {
-                    UiHelper.showError("Deney silinemedi", UiTasks.errorMessage(error));
+                    UiHelper.showError("ui.couldNotDeleteTheExperiment", () -> UiTasks.errorMessage(error));
                 }
             });
         }
@@ -881,7 +891,7 @@ public class DashboardView extends BorderPane {
             rememberWorkspace();
         }
 
-        private void showFeedback(String message, boolean isError) {
+        private void showFeedback(Supplier<String> message, boolean isError) {
             if (isOpen()) {
                 detailPane.showFeedback(message, isError);
             }
@@ -933,7 +943,7 @@ public class DashboardView extends BorderPane {
             RunSelection selection = selectedRun;
             if (selection == null) {
                 if (chartsVisible) {
-                    runResultPane.showMessage("Sonuçları incelemek için simülasyonu çalıştırın veya üstteki listeden bir çalıştırma seçin.");
+                    runResultPane.showMessage(message("ui.runASimulationOrSelectARun"));
                 }
                 if (playbackVisible) {
                     playbackPane.clear();
@@ -971,13 +981,13 @@ public class DashboardView extends BorderPane {
             }
             String error = selection.samples.error != null ? selection.samples.error : selection.metrics.error;
             if (error != null) {
-                runResultPane.showMessage("Çalıştırma verileri yüklenemedi: " + error);
+                runResultPane.showMessage(() -> tr("workspace.loadRunError", UiTasks.translateError(error)));
                 selection.chartsRendered = true;
             } else if (selection.metrics.data != null && selection.samples.data != null) {
                 runResultPane.render(selection.experiment, selection.run, selection.samples.data, selection.metrics.data);
                 selection.chartsRendered = true;
             } else {
-                runResultPane.showMessage("Çalıştırma verileri yükleniyor...");
+                runResultPane.showMessage(message("ui.loadingRunData"));
                 loadRunPart(selection, selection.metrics, () -> simulationRunService.getMetricsByRun(selection.run.getId()));
             }
         }
@@ -987,13 +997,13 @@ public class DashboardView extends BorderPane {
                 return;
             }
             if (selection.samples.error != null) {
-                playbackPane.showMessage("Çalıştırma verileri yüklenemedi: " + selection.samples.error);
+                playbackPane.showMessage(() -> tr("workspace.loadRunError", UiTasks.translateError(selection.samples.error)));
                 selection.playbackRendered = true;
             } else if (selection.samples.data != null) {
                 playbackPane.load(selection.experiment, selection.run, selection.samples.data);
                 selection.playbackRendered = true;
             } else {
-                playbackPane.showMessage("Çalıştırma verileri yükleniyor...");
+                playbackPane.showMessage(message("ui.loadingRunData"));
             }
         }
 
@@ -1004,14 +1014,15 @@ public class DashboardView extends BorderPane {
             String error = selection.samples.error != null ? selection.samples.error : selection.audit.error;
             AuditData audit = selection.audit.data;
             if (error != null) {
-                bottomDrawer.showRunState(selection.experiment, selection.run, "Veri yüklenemedi: " + error);
+                bottomDrawer.showRunState(selection.experiment, selection.run,
+                        () -> tr("workspace.loadDataError", UiTasks.translateError(error)));
                 displayedDrawerRun = selection;
             } else if (audit != null && selection.samples.data != null) {
                 bottomDrawer.setRunData(selection.experiment, selection.run, selection.samples.data, audit.snapshots(), audit.history());
                 displayedDrawerRun = selection;
             } else {
                 displayedDrawerRun = null;
-                bottomDrawer.showRunState(selection.experiment, selection.run, "Yükleniyor...");
+                bottomDrawer.showRunState(selection.experiment, selection.run, message("common.loading"));
                 loadRunPart(selection, selection.audit, () -> new AuditData(
                         simulationRunService.getSnapshotsByRun(selection.run.getId()),
                         simulationRunService.getStatusHistoryByRun(selection.run.getId())));
@@ -1030,7 +1041,7 @@ public class DashboardView extends BorderPane {
                 }
             }, error -> {
                 if (isOpen() && selectedRun == selection) {
-                    part.error = UiTasks.errorMessage(error);
+                    part.error = error.getMessage() == null ? "" : error.getMessage();
                     updateVisibleRunPanels();
                     updateRunStatus();
                 }
@@ -1042,21 +1053,28 @@ public class DashboardView extends BorderPane {
                 return;
             }
             if (simulations.contains(experiment.getId())) {
-                statusBar.setContext(experiment.getSimulationTypeCode(), "Simülasyon çalıştırılıyor...");
+                statusBar.setContext(this::simulationName, message("ui.runningSimulation"));
                 return;
             }
             if (selectedRun == null) {
-                statusBar.setContext(experiment.getSimulationTypeCode(), experiment.getTitle());
+                statusBar.setContext(this::simulationName, experiment::getTitle);
                 return;
             }
-            String summary = selectedRun.run.getStatus();
-            if (selectedRun.samples.error != null) {
-                summary = "Örnekler yüklenemedi";
-            } else if ("COMPLETED".equals(summary) && selectedRun.samples.data != null) {
-                summary = selectedRun.samples.data.size() + " örnek";
-            }
-            statusBar.setContext(selectedRun.experiment.getSimulationTypeCode(),
-                    selectedRun.experiment.getTitle() + " · " + selectedRun.run.getDisplayName() + " · " + summary);
+            RunSelection selection = selectedRun;
+            statusBar.setContext(this::simulationName, () -> {
+                String status = selection.run.getStatus();
+                String summary = translateCode("status", status, status);
+                if (selection.samples.error != null) {
+                    summary = tr("ui.couldNotLoadSamples");
+                } else if ("COMPLETED".equals(status) && selection.samples.data != null) {
+                    summary = tr("run.samples", selection.samples.data.size());
+                }
+                return selection.experiment.getTitle() + " · " + runName(selection.run) + " · " + summary;
+            });
+        }
+
+        private String simulationName() {
+            return translateCode("simulation", experiment.getSimulationTypeCode(), experiment.getSimulationTypeName());
         }
 
         private void renderSelectedExperiment() {
@@ -1065,7 +1083,7 @@ public class DashboardView extends BorderPane {
             Experiment target = experiment;
             long version = workspaceVersion;
             workspaceLoading = true;
-            detailPane.showWorkspaceMessage("Deney yükleniyor...");
+            detailPane.showWorkspaceMessage(message("ui.loadingExperiment"));
             if (parameterWrites.contains(target.getId())) {
                 return;
             }
@@ -1093,7 +1111,7 @@ public class DashboardView extends BorderPane {
                         return;
                     }
                     workspaceLoading = false;
-                    detailPane.showWorkspaceMessage("Deney yüklenemedi: " + UiTasks.errorMessage(error));
+                    detailPane.showWorkspaceMessage(() -> tr("workspace.loadExperimentError", UiTasks.errorMessage(error)));
                     updateRunStatus();
                 }
             });
@@ -1138,7 +1156,7 @@ public class DashboardView extends BorderPane {
                         workspaceLoaded = false;
                     }
                     if (selection == runSelectionVersion || initialLoad) {
-                        detailPane.showFeedback(UiTasks.errorMessage(error), true);
+                        detailPane.showFeedback(() -> UiTasks.errorMessage(error), true);
                     }
                 }
             });
@@ -1200,7 +1218,7 @@ public class DashboardView extends BorderPane {
                         if (activeWorkspace == this) {
                             statusBar.setLastDuration(lastDuration);
                         }
-                        detailPane.showFeedback("Simülasyon tamamlandı (" + run.getDisplayName() + ").", false);
+                        detailPane.showFeedback(() -> tr("workspace.simulationComplete", runName(run)), false);
                     }
                     opened.refreshRuns(sameSelection && activeWorkspace == this ? run.getId() : null);
                 }
@@ -1208,7 +1226,7 @@ public class DashboardView extends BorderPane {
                 ExperimentWorkspace opened = finishSimulation(experimentId);
                 if (opened != null) {
                     if (opened == this && isCurrentVersion(version) && selection == runSelectionVersion) {
-                        detailPane.showFeedback(UiTasks.errorMessage(error), true);
+                        detailPane.showFeedback(() -> UiTasks.errorMessage(error), true);
                     }
                     opened.refreshRuns(null);
                 }
@@ -1255,7 +1273,7 @@ public class DashboardView extends BorderPane {
                     detailPane.markParametersSaved(submittedTexts);
                     detailPane.setSavingParameters(false);
                     if (showSuccess && selection == runSelectionVersion) {
-                        detailPane.showFeedback("Parametreler kaydedildi.", false);
+                        detailPane.showFeedback(message("ui.parametersSaved"), false);
                     }
                 } else {
                     reloadOpenWorkspace(experimentId);
@@ -1267,7 +1285,7 @@ public class DashboardView extends BorderPane {
                 if (isCurrentVersion(version)) {
                     detailPane.setSavingParameters(false);
                     if (selection == runSelectionVersion) {
-                        detailPane.showFeedback(UiTasks.errorMessage(error), true);
+                        detailPane.showFeedback(() -> UiTasks.errorMessage(error), true);
                     }
                 } else {
                     reloadOpenWorkspace(experimentId);

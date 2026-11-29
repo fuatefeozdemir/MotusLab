@@ -285,7 +285,7 @@ public class UserDao {
 
     public List<SimulationTypeStat> findSimulationTypeStats() {
         String sql = """
-                SELECT st.name AS sim_name,
+                SELECT st.code AS sim_code, st.name AS sim_name,
                        COUNT(DISTINCT e.id)::int AS experiment_count,
                        COUNT(sr.id)::int AS total_runs,
                        COUNT(sr.id) FILTER (WHERE sr.status = 'COMPLETED')::int AS completed_runs,
@@ -293,7 +293,7 @@ public class UserDao {
                 FROM simulation_types st
                 LEFT JOIN experiments e ON e.simulation_type_id = st.id
                 LEFT JOIN simulation_runs sr ON sr.experiment_id = e.id
-                GROUP BY st.id, st.name
+                GROUP BY st.id, st.code, st.name
                 ORDER BY st.id ASC
                 """;
         List<SimulationTypeStat> stats = new ArrayList<>();
@@ -304,6 +304,7 @@ public class UserDao {
 
             while (rs.next()) {
                 stats.add(new SimulationTypeStat(
+                        rs.getString("sim_code"),
                         rs.getString("sim_name"),
                         rs.getInt("experiment_count"),
                         rs.getInt("total_runs"),

@@ -26,10 +26,15 @@ import org.kordamp.ikonli.feather.Feather;
 
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+
+import static com.motuslab.ui.I18n.bind;
+import static com.motuslab.ui.I18n.localized;
+import static com.motuslab.ui.I18n.observe;
+import static com.motuslab.ui.I18n.translateCode;
+import static com.motuslab.ui.I18n.locale;
 
 public class ExplorerPane extends VBox {
 
@@ -53,8 +58,6 @@ public class ExplorerPane extends VBox {
     private record ExperimentNode(Experiment experiment) implements TreeNode {
     }
 
-    private static final Locale TR = Locale.of("tr", "TR");
-
     private final User currentUser;
     private final Actions actions;
 
@@ -72,6 +75,11 @@ public class ExplorerPane extends VBox {
         super(8);
         this.currentUser = currentUser;
         this.actions = actions;
+        observe(this, () -> {
+            if (getScene() != null && !searchField.getText().isBlank()) {
+                rebuildTree();
+            }
+        });
 
         getStyleClass().addAll("ml-island", "ml-explorer-pane");
         setMinWidth(190);
@@ -79,7 +87,7 @@ public class ExplorerPane extends VBox {
         setMaxWidth(380);
 
         // --- Üst Başlık ve Hızlı Butonlar ---
-        Label kicker = new Label("EXPLORER");
+        Label kicker = localized(new Label(), "explorer.title");
         kicker.getStyleClass().add("ml-inspector-kicker");
 
         Region spacer = new Region();
@@ -88,13 +96,13 @@ public class ExplorerPane extends VBox {
         Button newBtn = new Button("", UiHelper.icon(Feather.PLUS, 14));
         newBtn.getStyleClass().add("ml-icon-btn");
         newBtn.setFocusTraversable(false);
-        newBtn.setTooltip(new Tooltip("Yeni Deney"));
+        newBtn.setTooltip(localized(new Tooltip(), "ui.newExperiment"));
         newBtn.setOnAction(e -> actions.onNewExperiment().run());
 
         Button refreshBtn = new Button("", UiHelper.icon(Feather.REFRESH_CW, 13));
         refreshBtn.getStyleClass().add("ml-icon-btn");
         refreshBtn.setFocusTraversable(false);
-        refreshBtn.setTooltip(new Tooltip("Yenile"));
+        refreshBtn.setTooltip(localized(new Tooltip(), "ui.refresh"));
         refreshBtn.setOnAction(e -> actions.onRefresh().run());
 
         HBox header = new HBox(4, kicker, spacer, newBtn, refreshBtn);
@@ -102,7 +110,7 @@ public class ExplorerPane extends VBox {
         header.getStyleClass().add("ml-panel-header");
 
         // --- Arama Kutusu ---
-        searchField.setPromptText("Deney ara...");
+        bind(searchField.promptTextProperty(), "ui.searchExperiments");
         searchField.getStyleClass().add("ml-explorer-search");
         searchField.textProperty().addListener((obs, o, n) -> rebuildTree());
 
@@ -134,7 +142,7 @@ public class ExplorerPane extends VBox {
                 }
 
                 if (item instanceof CategoryNode cat) {
-                    Label lbl = new Label(cat.title());
+                    Label lbl = localized(new Label(), cat.title());
                     lbl.getStyleClass().add("ml-tree-category");
 
                     Region sp = new Region();
@@ -181,10 +189,10 @@ public class ExplorerPane extends VBox {
             }
         });
 
-        Label noResults = new Label("Aramayla eşleşen deney yok.");
+        Label noResults = localized(new Label(), "ui.noExperimentsMatchYourSearch");
         noResults.getStyleClass().add("ml-text-muted");
         noResults.setWrapText(true);
-        Hyperlink clearSearch = new Hyperlink("Aramayı temizle");
+        Hyperlink clearSearch = localized(new Hyperlink(), "ui.clearSearch");
         clearSearch.setOnAction(event -> {
             searchField.clear();
             searchField.requestFocus();
@@ -220,14 +228,15 @@ public class ExplorerPane extends VBox {
     }
 
     private void rebuildTree() {
-        String query = searchField.getText() == null ? "" : searchField.getText().trim().toLowerCase(TR);
+        String query = searchField.getText() == null ? "" : searchField.getText().trim().toLowerCase(locale());
 
         List<Experiment> filtered = allExperiments.stream()
                 .filter(exp -> {
                     if (query.isEmpty()) return true;
-                    String t = exp.getTitle() != null ? exp.getTitle().toLowerCase(TR) : "";
-                    String s = exp.getSimulationTypeName() != null ? exp.getSimulationTypeName().toLowerCase(TR) : "";
-                    String o = exp.getOwnerUsername() != null ? exp.getOwnerUsername().toLowerCase(TR) : "";
+                    String t = exp.getTitle() != null ? exp.getTitle().toLowerCase(locale()) : "";
+                    String type = translateCode("simulation", exp.getSimulationTypeCode(), exp.getSimulationTypeName());
+                    String s = type == null ? "" : type.toLowerCase(locale());
+                    String o = exp.getOwnerUsername() != null ? exp.getOwnerUsername().toLowerCase(locale()) : "";
                     return t.contains(query) || s.contains(query) || o.contains(query);
                 })
                 .toList();
@@ -245,9 +254,9 @@ public class ExplorerPane extends VBox {
                 .toList();
 
         TreeItem<TreeNode> root = new TreeItem<>();
-        root.getChildren().add(buildCategory("Aktif Deneyler", Feather.LAYERS, myActive, true));
-        root.getChildren().add(buildCategory("Paylaşılanlar", Feather.USERS, shared, !shared.isEmpty()));
-        root.getChildren().add(buildCategory("Arşiv", Feather.ARCHIVE, archived, false));
+        root.getChildren().add(buildCategory("ui.activeExperiments", Feather.LAYERS, myActive, true));
+        root.getChildren().add(buildCategory("ui.shared", Feather.USERS, shared, !shared.isEmpty()));
+        root.getChildren().add(buildCategory("experiment.archive", Feather.ARCHIVE, archived, false));
 
         rebuildingTree = true;
         treeView.setRoot(root);
@@ -302,28 +311,26 @@ public class ExplorerPane extends VBox {
         ContextMenu menu = new ContextMenu();
         boolean isOwnerOrAdmin = exp.getOwnerId() == currentUser.getId() || currentUser.isAdmin();
 
-        MenuItem openItem = new MenuItem("Aç", UiHelper.icon(Feather.EXTERNAL_LINK, 13));
+        MenuItem openItem = localized(new MenuItem("", UiHelper.icon(Feather.EXTERNAL_LINK, 13)), "ui.open");
         openItem.setOnAction(e -> actions.onOpenExperiment().accept(exp));
         menu.getItems().add(openItem);
 
         if (isOwnerOrAdmin) {
             if (!exp.isArchived()) {
-                MenuItem editItem = new MenuItem("Düzenle", UiHelper.icon(Feather.EDIT_2, 13));
+                MenuItem editItem = localized(new MenuItem("", UiHelper.icon(Feather.EDIT_2, 13)), "ui.edit");
                 editItem.setOnAction(e -> actions.onEditExperiment().accept(exp));
 
-                MenuItem shareItem = new MenuItem("Paylaş", UiHelper.icon(Feather.SHARE_2, 13));
+                MenuItem shareItem = localized(new MenuItem("", UiHelper.icon(Feather.SHARE_2, 13)), "ui.share");
                 shareItem.setOnAction(e -> actions.onShareExperiment().accept(exp));
 
                 menu.getItems().addAll(editItem, shareItem);
             }
 
-            MenuItem archiveItem = new MenuItem(
-                    exp.isArchived() ? "Arşivden Çıkar" : "Arşivle",
-                    UiHelper.icon(Feather.ARCHIVE, 13)
-            );
+            MenuItem archiveItem = localized(new MenuItem("", UiHelper.icon(Feather.ARCHIVE, 13)),
+                    exp.isArchived() ? "ui.restoreFromArchive" : "ui.archiveExperiment");
             archiveItem.setOnAction(e -> actions.onToggleArchive().accept(exp, !exp.isArchived()));
 
-            MenuItem deleteItem = new MenuItem("Sil", UiHelper.icon(Feather.TRASH_2, 13, "ml-icon-danger"));
+            MenuItem deleteItem = localized(new MenuItem("", UiHelper.icon(Feather.TRASH_2, 13, "ml-icon-danger")), "ui.delete");
             deleteItem.setOnAction(e -> actions.onDeleteExperiment().accept(exp));
 
             menu.getItems().addAll(archiveItem, new SeparatorMenuItem(), deleteItem);

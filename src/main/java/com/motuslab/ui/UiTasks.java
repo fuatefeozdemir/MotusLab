@@ -10,6 +10,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
+import static com.motuslab.ui.I18n.tr;
+
 public final class UiTasks {
 
     private static final ExecutorService WORKERS = Executors.newFixedThreadPool(4,
@@ -44,7 +46,11 @@ public final class UiTasks {
         return task;
     }
 
+    public static String translateError(String source) {
+        return I18n.errorText(source);
+    }
+
     public static String errorMessage(Throwable error) {
-        return error.getMessage() != null ? error.getMessage() : "İşlem tamamlanamadı.";
+        return error.getMessage() == null ? tr("error.operation") : translateError(error.getMessage());
     }
 }

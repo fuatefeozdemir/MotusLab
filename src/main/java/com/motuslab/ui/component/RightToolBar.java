@@ -8,6 +8,9 @@ import javafx.scene.layout.VBox;
 import org.kordamp.ikonli.feather.Feather;
 import org.kordamp.ikonli.javafx.FontIcon;
 
+import static com.motuslab.ui.I18n.bind;
+import static com.motuslab.ui.I18n.localized;
+
 public class RightToolBar extends VBox {
 
     private final Button inspectorBtn;
@@ -22,9 +25,8 @@ public class RightToolBar extends VBox {
         inspectorBtn = new Button("", inspectorIcon);
         inspectorBtn.getStyleClass().add("ml-tool-strip-btn");
         inspectorBtn.setFocusTraversable(true);
-        String inspectorLabel = "Parametreler Paneli (Ctrl+I)";
-        inspectorBtn.setAccessibleText(inspectorLabel);
-        inspectorBtn.setTooltip(new Tooltip(inspectorLabel));
+        bind(inspectorBtn.accessibleTextProperty(), "inspector.tooltip");
+        inspectorBtn.setTooltip(localized(new Tooltip(), "inspector.tooltip"));
         inspectorBtn.setOnAction(e -> onToggleInspector.run());
 
         getChildren().add(inspectorBtn);

@@ -32,7 +32,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import org.kordamp.ikonli.feather.Feather;
 
-import java.time.format.DateTimeFormatter;
+import java.util.function.Supplier;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -41,11 +41,19 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.ToDoubleFunction;
 
+import static com.motuslab.ui.I18n.bind;
+import static com.motuslab.ui.I18n.dateFormat;
+import static com.motuslab.ui.I18n.localized;
+import static com.motuslab.ui.I18n.message;
+import static com.motuslab.ui.I18n.runName;
+import static com.motuslab.ui.I18n.tr;
+import static com.motuslab.ui.I18n.translateCode;
+import static com.motuslab.ui.I18n.locale;
+
 public class ComparisonView extends ScrollPane {
 
     private static final int MAX_CHART_POINTS = 500;
     private static final double SELECTOR_WIDTH = 180;
-    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
 
     private final SimulationRunService simulationRunService;
 
@@ -70,10 +78,10 @@ public class ComparisonView extends ScrollPane {
         getStyleClass().add("ml-scroll-pane");
 
         // --- Başlık ---
-        Label title = new Label("Karşılaştırma");
+        Label title = localized(new Label(), "comparison.title");
         title.getStyleClass().add("ml-page-title");
 
-        Label subtitle = new Label("Aynı deneye ait iki tamamlanmış çalıştırmanın yörünge, hız ve metrik farklarını inceleyin.");
+        Label subtitle = localized(new Label(), "ui.compareTrajectoriesVelocitiesAndMetricsForTwo");
         subtitle.getStyleClass().add("ml-text-secondary");
         subtitle.setWrapText(true);
 
@@ -82,21 +90,21 @@ public class ComparisonView extends ScrollPane {
         experimentBox.setButtonCell(createExperimentCell());
         experimentBox.valueProperty().addListener((obs, o, n) -> loadRunsForExperiment(n));
 
-        VBox expGroup = selectorGroup(metaLabel("DENEY"), experimentBox);
+        VBox expGroup = selectorGroup(metaLabel(message("comparison.experiment")), experimentBox);
 
         Region dotA = new Region();
         dotA.getStyleClass().add("ml-series-dot-a");
-        HBox labelA = new HBox(6, dotA, metaLabel("RUN A (REFERANS)"));
+        HBox labelA = new HBox(6, dotA, metaLabel(message("ui.runAReference")));
         labelA.setAlignment(Pos.CENTER_LEFT);
         VBox runAGroup = selectorGroup(labelA, runABox);
 
         Region dotB = new Region();
         dotB.getStyleClass().add("ml-series-dot-b");
-        HBox labelB = new HBox(6, dotB, metaLabel("RUN B (KARŞILAŞTIRILAN)"));
+        HBox labelB = new HBox(6, dotB, metaLabel(message("ui.runBComparison")));
         labelB.setAlignment(Pos.CENTER_LEFT);
         VBox runBGroup = selectorGroup(labelB, runBBox);
 
-        Button compareBtn = new Button("Karşılaştır", UiHelper.icon(Feather.GIT_MERGE, 14, "ml-icon-light"));
+        Button compareBtn = localized(new Button("", UiHelper.icon(Feather.GIT_MERGE, 14, "ml-icon-light")), "mode.compare");
         compareBtn.getStyleClass().add("ml-btn-primary");
         compareBtn.setGraphicTextGap(6);
         compareBtn.setOnAction(e -> doCompare());
@@ -167,7 +175,7 @@ public class ComparisonView extends ScrollPane {
         if (experiment == null) {
             return;
         }
-        UiHelper.setFeedback(feedbackLabel, "Çalıştırmalar yükleniyor...", false);
+        UiHelper.setFeedback(feedbackLabel, message("ui.loadingRuns"), false);
         runListLoad = UiTasks.run(() -> simulationRunService.getRunsByExperiment(experiment.getId()).stream()
                 .filter(run -> "COMPLETED".equals(run.getStatus()))
                 .toList(), completed -> {
@@ -185,11 +193,11 @@ public class ComparisonView extends ScrollPane {
             if (completed.size() >= 2) {
                 doCompare();
             } else {
-                UiHelper.setFeedback(feedbackLabel, "Bu deneyde karşılaştırma için en az 2 tamamlanmış çalıştırma gerekir.", true);
+                UiHelper.setFeedback(feedbackLabel, message("comparison.needsCompletedRuns"), true);
             }
         }, error -> {
             if (experimentBox.getValue() == experiment) {
-                UiHelper.setFeedback(feedbackLabel, UiTasks.errorMessage(error), true);
+                UiHelper.setFeedback(feedbackLabel, () -> UiTasks.errorMessage(error), true);
             }
         });
     }
@@ -209,7 +217,7 @@ public class ComparisonView extends ScrollPane {
             return;
         }
         if (runA.getId() == runB.getId()) {
-            UiHelper.setFeedback(feedbackLabel, "Karşılaştırma için iki farklı çalıştırma seçin.", true);
+            UiHelper.setFeedback(feedbackLabel, message("ui.selectTwoDifferentRunsToCompare"), true);
             return;
         }
 
@@ -217,7 +225,7 @@ public class ComparisonView extends ScrollPane {
         progress.setMinSize(18, 18);
         progress.setPrefSize(18, 18);
         progress.setMaxSize(18, 18);
-        Label loadingLabel = new Label("A ve B çalıştırmalarının karşılaştırması yükleniyor...");
+        Label loadingLabel = localized(new Label(), "ui.loadingComparisonForRunsAAndB");
         loadingLabel.getStyleClass().add("ml-text-secondary");
         loadingLabel.setWrapText(true);
         HBox loading = new HBox(8, progress, loadingLabel);
@@ -232,7 +240,7 @@ public class ComparisonView extends ScrollPane {
         }, error -> {
             if (isCurrentPair(experiment, runA, runB)) {
                 resultBox.getChildren().clear();
-                UiHelper.setFeedback(feedbackLabel, UiTasks.errorMessage(error), true);
+                UiHelper.setFeedback(feedbackLabel, () -> UiTasks.errorMessage(error), true);
             }
         });
     }
@@ -254,8 +262,8 @@ public class ComparisonView extends ScrollPane {
         List<RunSample> samplesA = data.a().samples();
         List<RunSample> samplesB = data.b().samples();
 
-        String labelA = runA.getDisplayName();
-        String labelB = runB.getDisplayName();
+        Supplier<String> labelA = () -> runName(runA);
+        Supplier<String> labelB = () -> runName(runB);
 
         // 2. Nötr Metrik Farkları Şeridi
         FlowPane diffStrip = buildDiffCards(metricsA, metricsB);
@@ -265,17 +273,17 @@ public class ComparisonView extends ScrollPane {
         VBox chartsBox = new VBox(16);
         if (is2D) {
             VBox trajectory = buildOverlayChartCard(
-                    "Yörünge Karşılaştırması (y - x)",
-                    labelA + " ve " + labelB + " yatay menzil - yükseklik profilleri",
-                    "Konum x (m)", "Yükseklik y (m)", "m", "m",
+                    "ui.trajectoryComparisonYVsX",
+                    () -> tr("chart.compareTrajectories", labelA.get(), labelB.get()),
+                    "ui.positionXM", "ui.heightYM", "m", "m",
                     labelA, samplesA, labelB, samplesB,
                     RunSample::getPositionX, s -> s.getPositionY() != null ? s.getPositionY() : 0.0,
                     360
             );
             VBox speed = buildOverlayChartCard(
-                    "Hız Büyüklüğü - Zaman",
-                    "İki çalıştırmanın zamana bağlı anlık hız karşılaştırması",
-                    "Zaman (s)", "Hız (m/s)", "s", "m/s",
+                    "ui.speedVsTime",
+                    message("ui.instantaneousSpeedOverTimeForBothRuns"),
+                    "ui.timeS", "ui.speedMs", "s", "m/s",
                     labelA, samplesA, labelB, samplesB,
                     RunSample::getTimeSeconds, s -> Math.hypot(s.getVelocityX(), s.getVelocityY() != null ? s.getVelocityY() : 0.0),
                     280
@@ -283,17 +291,17 @@ public class ComparisonView extends ScrollPane {
             chartsBox.getChildren().addAll(trajectory, speed);
         } else {
             VBox pos = buildOverlayChartCard(
-                    "Konum - Zaman Karşılaştırması",
-                    labelA + " ve " + labelB + " konum eğrileri",
-                    "Zaman (s)", "Konum x (m)", "s", "m",
+                    "ui.positionVsTimeComparison",
+                    () -> tr("chart.comparePositions", labelA.get(), labelB.get()),
+                    "ui.timeS", "ui.positionXM", "s", "m",
                     labelA, samplesA, labelB, samplesB,
                     RunSample::getTimeSeconds, RunSample::getPositionX,
                     320
             );
             VBox vel = buildOverlayChartCard(
-                    "Hız - Zaman Karşılaştırması",
-                    "İki çalıştırmanın zamana bağlı hız profilleri",
-                    "Zaman (s)", "Hız vx (m/s)", "s", "m/s",
+                    "ui.velocityVsTimeComparison",
+                    message("chart.compareVelocity"),
+                    "ui.timeS", "ui.velocityVxMs", "s", "m/s",
                     labelA, samplesA, labelB, samplesB,
                     RunSample::getTimeSeconds, RunSample::getVelocityX,
                     280
@@ -302,7 +310,7 @@ public class ComparisonView extends ScrollPane {
         }
 
         // 4. Detaylı Metrik Tablosu
-        Label tableTitle = new Label("Detaylı Metrik Tablosu");
+        Label tableTitle = localized(new Label(), "ui.metricDetails");
         tableTitle.getStyleClass().add("ml-section-title");
         GridPane metricsGrid = buildMetricsGrid(labelA, labelB, metricsA, metricsB);
 
@@ -311,7 +319,7 @@ public class ComparisonView extends ScrollPane {
     }
 
     private static VBox buildParameterDiff(List<RunParameterSnapshot> paramsA, List<RunParameterSnapshot> paramsB) {
-        Label title = new Label("Değişen Parametreler");
+        Label title = localized(new Label(), "ui.changedParameters");
         title.getStyleClass().add("ml-section-title");
         VBox strip = new VBox(6, title);
         strip.getStyleClass().add("ml-card");
@@ -335,16 +343,17 @@ public class ComparisonView extends ScrollPane {
             String valueB = b == null ? "—" : Double.toString(b.getValue());
             String unit = parameter.getUnit();
             String suffix = unit == null || unit.isBlank() ? "" : " " + unit;
-            Label change = new Label(parameter.getParameterName() + ": " + valueA + " → " + valueB + suffix);
+            Label change = new Label();
+            bind(change.textProperty(), () -> translateCode("parameter", parameter.getParameterCode(),
+                    parameter.getParameterName()) + ": " + valueA + " → " + valueB + suffix);
             change.getStyleClass().add("ml-diff-pill");
             change.setMaxWidth(240);
             change.setWrapText(true);
             changes.getChildren().add(change);
         }
         if (changes.getChildren().isEmpty()) {
-            Label empty = new Label(parameterIds.isEmpty()
-                    ? "Bu çalıştırmalar için parametre snapshot’ı bulunamadı."
-                    : "Girdi parametreleri aynı");
+            Label empty = localized(new Label(), parameterIds.isEmpty()
+                    ? "comparison.snapshotsMissing" : "comparison.sameParameters");
             empty.getStyleClass().add("ml-text-secondary");
             empty.setWrapText(true);
             strip.getChildren().add(empty);
@@ -366,7 +375,8 @@ public class ComparisonView extends ScrollPane {
             double delta = mB.getMetricValue() - mA.getMetricValue();
             String diffText = String.format(Locale.US, "%+.3f %s", delta, mA.getUnit());
 
-            Label nameLbl = new Label(formatMetricName(mA.getMetricCode()).toUpperCase(Locale.of("tr", "TR")));
+            Label nameLbl = new Label();
+            bind(nameLbl.textProperty(), () -> translateCode("metric", mA.getMetricCode(), mA.getMetricCode()).toUpperCase(locale()));
             nameLbl.getStyleClass().add("ml-card-meta-label");
 
             Label diffVal = new Label(diffText);
@@ -385,20 +395,20 @@ public class ComparisonView extends ScrollPane {
     }
 
     private static VBox buildOverlayChartCard(
-            String title, String subtitle,
+            String title, Supplier<String> subtitle,
             String xLabel, String yLabel,
             String xUnit, String yUnit,
-            String nameA, List<RunSample> samplesA,
-            String nameB, List<RunSample> samplesB,
+            Supplier<String> nameA, List<RunSample> samplesA,
+            Supplier<String> nameB, List<RunSample> samplesB,
             ToDoubleFunction<RunSample> xMapper, ToDoubleFunction<RunSample> yMapper,
             double height
     ) {
         NumberAxis xAxis = new NumberAxis();
-        xAxis.setLabel(xLabel);
+        bind(xAxis.labelProperty(), xLabel);
         xAxis.setForceZeroInRange(false);
 
         NumberAxis yAxis = new NumberAxis();
-        yAxis.setLabel(yLabel);
+        bind(yAxis.labelProperty(), yLabel);
         yAxis.setForceZeroInRange(false);
 
         LineChart<Number, Number> chart = new LineChart<>(xAxis, yAxis);
@@ -408,21 +418,22 @@ public class ComparisonView extends ScrollPane {
         chart.setPrefHeight(height);
 
         XYChart.Series<Number, Number> seriesA = new XYChart.Series<>();
-        seriesA.setName(nameA);
+        bind(seriesA.nameProperty(), nameA);
         for (RunSample s : samplesA) {
             seriesA.getData().add(new XYChart.Data<>(xMapper.applyAsDouble(s), yMapper.applyAsDouble(s)));
         }
 
         XYChart.Series<Number, Number> seriesB = new XYChart.Series<>();
-        seriesB.setName(nameB);
+        bind(seriesB.nameProperty(), nameB);
         for (RunSample s : samplesB) {
             seriesB.getData().add(new XYChart.Data<>(xMapper.applyAsDouble(s), yMapper.applyAsDouble(s)));
         }
         chart.getData().addAll(seriesA, seriesB);
 
-        Label titleLbl = new Label(title);
+        Label titleLbl = localized(new Label(), title);
         titleLbl.getStyleClass().add("ml-section-title");
-        Label subLbl = new Label(subtitle);
+        Label subLbl = new Label();
+        bind(subLbl.textProperty(), subtitle);
         subLbl.getStyleClass().add("ml-text-muted");
         VBox titleBox = new VBox(2, titleLbl, subLbl);
 
@@ -431,17 +442,17 @@ public class ComparisonView extends ScrollPane {
 
         Button zoomInBtn = new Button("", UiHelper.icon(Feather.ZOOM_IN, 13));
         zoomInBtn.getStyleClass().add("ml-icon-btn");
-        zoomInBtn.setTooltip(new Tooltip("Yakınlaştır"));
+        zoomInBtn.setTooltip(localized(new Tooltip(), "ui.zoomIn"));
         zoomInBtn.setOnAction(e -> zoomAxes(xAxis, yAxis, 0.75));
 
         Button zoomOutBtn = new Button("", UiHelper.icon(Feather.ZOOM_OUT, 13));
         zoomOutBtn.getStyleClass().add("ml-icon-btn");
-        zoomOutBtn.setTooltip(new Tooltip("Uzaklaştır"));
+        zoomOutBtn.setTooltip(localized(new Tooltip(), "ui.zoomOut"));
         zoomOutBtn.setOnAction(e -> zoomAxes(xAxis, yAxis, 1.33));
 
         Button resetBtn = new Button("", UiHelper.icon(Feather.ROTATE_CCW, 13));
         resetBtn.getStyleClass().add("ml-icon-btn");
-        resetBtn.setTooltip(new Tooltip("Görünümü Sıfırla"));
+        resetBtn.setTooltip(localized(new Tooltip(), "ui.resetView"));
         resetBtn.setOnAction(e -> {
             xAxis.setAutoRanging(true);
             yAxis.setAutoRanging(true);
@@ -494,7 +505,7 @@ public class ComparisonView extends ScrollPane {
         axis.setTickUnit(Math.max(1e-6, (half * 2.0) / 6.0));
     }
 
-    private static GridPane buildMetricsGrid(String labelA, String labelB, List<RunMetric> metricsA, List<RunMetric> metricsB) {
+    private static GridPane buildMetricsGrid(Supplier<String> labelA, Supplier<String> labelB, List<RunMetric> metricsA, List<RunMetric> metricsB) {
         Map<String, RunMetric> mapA = new LinkedHashMap<>();
         for (RunMetric m : metricsA) mapA.put(m.getMetricCode(), m);
         Map<String, RunMetric> mapB = new LinkedHashMap<>();
@@ -505,10 +516,10 @@ public class ComparisonView extends ScrollPane {
         grid.setVgap(10);
         grid.getStyleClass().add("ml-card");
 
-        Label hMetric = metaLabel("METRİK");
-        Label hA = metaLabel(labelA.toUpperCase(Locale.ROOT));
-        Label hB = metaLabel(labelB.toUpperCase(Locale.ROOT));
-        Label hDiff = metaLabel("FARK (B - A)");
+        Label hMetric = metaLabel(message("ui.metric"));
+        Label hA = metaLabel(labelA);
+        Label hB = metaLabel(labelB);
+        Label hDiff = metaLabel(message("ui.differenceBA"));
         grid.addRow(0, hMetric, hA, hB, hDiff);
 
         int row = 1;
@@ -517,7 +528,8 @@ public class ComparisonView extends ScrollPane {
             RunMetric mB = mapB.get(code);
             String unit = mA.getUnit();
 
-            Label nameLbl = new Label(formatMetricName(code));
+            Label nameLbl = new Label();
+            bind(nameLbl.textProperty(), () -> translateCode("metric", code, code));
             nameLbl.getStyleClass().add("ml-text-bold");
 
             Label valA = new Label(String.format(Locale.US, "%.3f %s", mA.getMetricValue(), unit));
@@ -532,8 +544,9 @@ public class ComparisonView extends ScrollPane {
         return grid;
     }
 
-    private static Label metaLabel(String text) {
-        Label l = new Label(text);
+    private static Label metaLabel(Supplier<String> text) {
+        Label l = new Label();
+        bind(l.textProperty(), text);
         l.getStyleClass().add("ml-card-meta-label");
         return l;
     }
@@ -560,11 +573,12 @@ public class ComparisonView extends ScrollPane {
             @Override
             protected void updateItem(SimulationRun item, boolean empty) {
                 super.updateItem(item, empty);
+                textProperty().unbind();
                 if (empty || item == null) {
                     setText(null);
                 } else {
-                    String time = item.getCreatedAt() != null ? item.getCreatedAt().format(DATE_FMT) : "-";
-                    setText(item.getDisplayName() + " (" + time + ")");
+                    bind(textProperty(), () -> runName(item) + " (" + (item.getCreatedAt() == null ? "-"
+                            : item.getCreatedAt().format(dateFormat("date.time"))) + ")");
                 }
             }
         };
@@ -581,18 +595,4 @@ public class ComparisonView extends ScrollPane {
         return result;
     }
 
-    private static String formatMetricName(String code) {
-        return switch (code) {
-            case "total_time" -> "Toplam Süre";
-            case "flight_time" -> "Uçuş Süresi";
-            case "final_position" -> "Son Konum";
-            case "displacement" -> "Yer Değiştirme";
-            case "range" -> "Menzil";
-            case "max_height" -> "Maks. Yükseklik";
-            case "final_velocity" -> "Son Hız";
-            case "impact_speed" -> "Çarpma Hızı";
-            case "max_speed" -> "Maks. Hız";
-            default -> code;
-        };
-    }
 }

@@ -19,6 +19,12 @@ import javafx.scene.layout.VBox;
 
 import java.util.Optional;
 
+import static com.motuslab.ui.I18n.bind;
+import static com.motuslab.ui.I18n.cells;
+import static com.motuslab.ui.I18n.localized;
+import static com.motuslab.ui.I18n.tr;
+import static com.motuslab.ui.I18n.translateCode;
+
 public final class NewExperimentDialog {
 
     private NewExperimentDialog() {
@@ -26,34 +32,36 @@ public final class NewExperimentDialog {
 
     public static Optional<Experiment> show(ExperimentService experimentService) {
         Dialog<Experiment> dialog = new Dialog<>();
-        dialog.setTitle("Yeni Deney Oluştur");
-        dialog.setHeaderText("Deney bilgilerini girin");
+        bind(dialog.titleProperty(), "ui.createExperiment");
+        bind(dialog.headerTextProperty(), "ui.enterTheExperimentDetails");
         UiHelper.styleDialog(dialog);
 
-        ButtonType createBtnType = new ButtonType("Oluştur", ButtonBar.ButtonData.OK_DONE);
+        ButtonType createBtnType = new ButtonType(tr("ui.create"), ButtonBar.ButtonData.OK_DONE);
         dialog.getDialogPane().getButtonTypes().addAll(createBtnType, ButtonType.CANCEL);
 
         TextField titleField = new TextField();
-        titleField.setPromptText("Örn: 45 Derece Eğik Atış");
+        bind(titleField.promptTextProperty(), "ui.eg45degreeProjectileMotion");
 
         ComboBox<SimulationType> simTypeBox = new ComboBox<>();
         simTypeBox.setMaxWidth(Double.MAX_VALUE);
-        simTypeBox.setPromptText("Simülasyon türleri yükleniyor...");
+        cells(simTypeBox, type -> translateCode("simulation", type.getCode(), type.getName()));
+        bind(simTypeBox.promptTextProperty(), "ui.loadingSimulationTypes");
 
         TextArea descArea = new TextArea();
-        descArea.setPromptText("Açıklama (opsiyonel)");
+        bind(descArea.promptTextProperty(), "ui.descriptionOptional");
         descArea.setPrefRowCount(3);
         descArea.setWrapText(true);
 
         VBox content = new VBox(10,
-                new Label("Başlık"), titleField,
-                new Label("Simülasyon Türü"), simTypeBox,
-                new Label("Açıklama"), descArea
+                localized(new Label(), "ui.title"), titleField,
+                localized(new Label(), "simulation.type"), simTypeBox,
+                localized(new Label(), "ui.description"), descArea
         );
         content.setPrefWidth(360);
         dialog.getDialogPane().setContent(content);
 
         Button createBtn = (Button) dialog.getDialogPane().lookupButton(createBtnType);
+        bind(createBtn.textProperty(), "ui.create");
         createBtn.disableProperty().bind(simTypeBox.valueProperty().isNull());
         createBtn.addEventFilter(ActionEvent.ACTION, event -> {
             event.consume();
@@ -65,19 +73,19 @@ public final class NewExperimentDialog {
             String description = descArea.getText();
             UiHelper.submitDialog(dialog, () ->
                     experimentService.createExperiment(selectedType.getId(), title, description, null),
-                    "Deney oluşturulamadı");
+                    "ui.couldNotCreateTheExperiment");
         });
 
         dialog.setResultConverter(button -> null);
         dialog.setOnShown(event -> UiTasks.run(experimentService::getAllSimulationTypes, types -> {
             if (dialog.isShowing()) {
                 simTypeBox.setItems(FXCollections.observableArrayList(types));
-                simTypeBox.setPromptText("Simülasyon türü seçin");
+                bind(simTypeBox.promptTextProperty(), "ui.selectASimulationType");
                 simTypeBox.getSelectionModel().selectFirst();
             }
         }, error -> {
             if (dialog.isShowing()) {
-                UiHelper.showError("Simülasyon türleri alınamadı", UiTasks.errorMessage(error));
+                UiHelper.showError("ui.couldNotLoadSimulationTypes", () -> UiTasks.errorMessage(error));
                 dialog.close();
             }
         }));

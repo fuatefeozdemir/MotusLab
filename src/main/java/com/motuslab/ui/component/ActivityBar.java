@@ -14,6 +14,9 @@ import java.util.EnumMap;
 import java.util.Map;
 import java.util.function.Consumer;
 
+import static com.motuslab.ui.I18n.bind;
+import static com.motuslab.ui.I18n.localized;
+
 public class ActivityBar extends VBox {
 
     public enum Item {
@@ -29,8 +32,8 @@ public class ActivityBar extends VBox {
         getStyleClass().add("ml-tool-strip");
         setAlignment(Pos.TOP_CENTER);
 
-        addItem(Item.EXPLORER, Feather.FOLDER, "Explorer Paneli (Ctrl+B)", onSelect);
-        addItem(Item.DRAWER, Feather.DATABASE, "Veri & Denetim Paneli (Ctrl+J)", onSelect);
+        addItem(Item.EXPLORER, Feather.FOLDER, "ui.explorerPanelCtrlb", onSelect);
+        addItem(Item.DRAWER, Feather.DATABASE, "ui.dataAndAuditPanelCtrlj", onSelect);
 
         Region spacer = new Region();
         VBox.setVgrow(spacer, Priority.ALWAYS);
@@ -69,8 +72,8 @@ public class ActivityBar extends VBox {
         Button btn = new Button("", icon);
         btn.getStyleClass().add("ml-tool-strip-btn");
         btn.setFocusTraversable(true);
-        btn.setAccessibleText(tooltipText);
-        btn.setTooltip(new Tooltip(tooltipText));
+        bind(btn.accessibleTextProperty(), tooltipText);
+        btn.setTooltip(localized(new Tooltip(), tooltipText));
         btn.setOnAction(e -> onSelect.accept(item));
 
         buttons.put(item, btn);

@@ -45,6 +45,11 @@ import java.util.List;
 import java.util.Random;
 import java.util.function.Consumer;
 
+import static com.motuslab.ui.I18n.bind;
+import static com.motuslab.ui.I18n.localized;
+import static com.motuslab.ui.I18n.message;
+import static com.motuslab.ui.I18n.tr;
+
 public class AuthView extends StackPane {
 
     private static final String LOGO_FULL = "/images/logo-full.png";
@@ -71,10 +76,10 @@ public class AuthView extends StackPane {
     private VBox passwordGroup;
 
     private final Label feedbackLabel = new Label();
-    private final Button submitButton = new Button("Giriş Yap");
+    private final Button submitButton = new Button(tr("ui.signIn"));
     private final ProgressIndicator submitProgress = new ProgressIndicator();
-    private final Label footerPromptLabel = new Label("Hesabınız yok mu?");
-    private final Hyperlink toggleModeLink = new Hyperlink("Kayıt ol");
+    private final Label footerPromptLabel = new Label(tr("ui.dontHaveAnAccount"));
+    private final Hyperlink toggleModeLink = new Hyperlink(tr("ui.createAnAccount"));
 
     private final VBox formBox = new VBox(12);
     private final VBox card = new VBox(18);
@@ -147,10 +152,10 @@ public class AuthView extends StackPane {
     }
 
     private void configureInputs() {
-        identifierField.setPromptText("kullaniciadi veya ornek@mail.com");
-        usernameField.setPromptText("kullaniciadi");
-        emailField.setPromptText("ornek@mail.com");
-        fullNameField.setPromptText("Ad Soyad (opsiyonel)");
+        bind(identifierField.promptTextProperty(), "ui.usernameOrNameexamplecom");
+        bind(usernameField.promptTextProperty(), "account.usernameExample");
+        bind(emailField.promptTextProperty(), "account.emailExample");
+        bind(fullNameField.promptTextProperty(), "ui.fullNameOptional");
         passwordField.setPromptText("••••••••");
         visiblePasswordField.setPromptText("••••••••");
 
@@ -163,10 +168,10 @@ public class AuthView extends StackPane {
         updatePasswordVisibilityButton();
         eyeButton.setOnAction(e -> togglePasswordVisibility());
 
-        identifierGroup = labeledIconField("Kullanıcı Adı veya E-posta", Feather.MAIL, identifierField);
-        usernameGroup = labeledIconField("Kullanıcı Adı", Feather.AT_SIGN, usernameField);
-        emailGroup = labeledIconField("E-posta", Feather.MAIL, emailField);
-        fullNameGroup = labeledIconField("Ad Soyad", Feather.USER, fullNameField);
+        identifierGroup = labeledIconField("ui.usernameOrEmail", Feather.MAIL, identifierField);
+        usernameGroup = labeledIconField("ui.username", Feather.AT_SIGN, usernameField);
+        emailGroup = labeledIconField("account.email", Feather.MAIL, emailField);
+        fullNameGroup = labeledIconField("ui.fullName", Feather.USER, fullNameField);
         passwordGroup = labeledPasswordField();
     }
 
@@ -180,9 +185,9 @@ public class AuthView extends StackPane {
     }
 
     private void updatePasswordVisibilityButton() {
-        String action = showPassword ? "Şifreyi gizle" : "Şifreyi göster";
-        eyeButton.setAccessibleText(action);
-        eyeButton.getTooltip().setText(action);
+        String action = showPassword ? "ui.hidePassword" : "ui.showPassword";
+        bind(eyeButton.accessibleTextProperty(), action);
+        bind(eyeButton.getTooltip().textProperty(), action);
         eyeButton.setGraphic(UiHelper.icon(showPassword ? Feather.EYE_OFF : Feather.EYE, 15));
     }
 
@@ -193,7 +198,7 @@ public class AuthView extends StackPane {
     }
 
     private VBox labeledIconField(String labelText, Feather icon, TextInputControl input) {
-        Label lbl = new Label(labelText);
+        Label lbl = localized(new Label(), labelText);
         lbl.getStyleClass().add("ml-text-bold");
         lbl.setLabelFor(input);
 
@@ -216,7 +221,7 @@ public class AuthView extends StackPane {
     }
 
     private VBox labeledPasswordField() {
-        Label lbl = new Label("Şifre");
+        Label lbl = localized(new Label(), "ui.password");
         lbl.getStyleClass().add("ml-text-bold");
         lbl.labelForProperty().bind(Bindings.when(visiblePasswordField.visibleProperty())
                 .then(visiblePasswordField).otherwise(passwordField));
@@ -253,13 +258,13 @@ public class AuthView extends StackPane {
         }
 
         if (registerMode) {
-            footerPromptLabel.setText("Zaten hesabınız var mı?");
-            toggleModeLink.setText("Giriş yap");
+            bind(footerPromptLabel.textProperty(), "ui.alreadyHaveAnAccount");
+            bind(toggleModeLink.textProperty(), "auth.signInLink");
 
             formBox.getChildren().setAll(usernameGroup, emailGroup, fullNameGroup, passwordGroup);
         } else {
-            footerPromptLabel.setText("Hesabınız yok mu?");
-            toggleModeLink.setText("Kayıt ol");
+            bind(footerPromptLabel.textProperty(), "ui.dontHaveAnAccount");
+            bind(toggleModeLink.textProperty(), "ui.createAnAccount");
 
             formBox.getChildren().setAll(identifierGroup, passwordGroup);
         }
@@ -280,7 +285,7 @@ public class AuthView extends StackPane {
                     registerMode = false;
                     renderForm();
                     identifierField.setText(user.getUsername());
-                    UiHelper.setFeedback(feedbackLabel, "Kayıt başarılı. Şimdi giriş yapabilirsiniz.", false);
+                    UiHelper.setFeedback(feedbackLabel, message("ui.accountCreatedYouCanNowSignIn"), false);
                     passwordField.requestFocus();
                 }
             }, this::showSubmitError);
@@ -299,7 +304,7 @@ public class AuthView extends StackPane {
     private void showSubmitError(Throwable error) {
         if (UiHelper.isShowing(this)) {
             setSubmitting(false);
-            UiHelper.setFeedback(feedbackLabel, UiTasks.errorMessage(error), true);
+            UiHelper.setFeedback(feedbackLabel, () -> UiTasks.errorMessage(error), true);
         }
     }
 
@@ -312,10 +317,10 @@ public class AuthView extends StackPane {
 
     private void updateSubmitButton(boolean submitting) {
         if (submitting) {
-            submitButton.setText(registerMode ? "Hesap oluşturuluyor…" : "Giriş yapılıyor…");
+            bind(submitButton.textProperty(), registerMode ? "ui.creatingAccount" : "ui.signingIn");
             submitButton.setGraphic(submitProgress);
         } else {
-            submitButton.setText(registerMode ? "Kayıt Ol" : "Giriş Yap");
+            bind(submitButton.textProperty(), registerMode ? "ui.createAccount" : "ui.signIn");
             submitButton.setGraphic(UiHelper.icon(registerMode ? Feather.USER_PLUS : Feather.LOG_IN, 15, "ml-icon-light"));
         }
     }

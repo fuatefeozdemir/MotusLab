@@ -28,6 +28,9 @@ import java.io.InputStream;
 import java.util.List;
 import java.util.function.Consumer;
 
+import static com.motuslab.ui.I18n.bind;
+import static com.motuslab.ui.I18n.localized;
+
 public class WindowTitleBar extends HBox {
 
     private static final String APP_ICON = "/images/logo-icon.png";
@@ -82,8 +85,8 @@ public class WindowTitleBar extends HBox {
             if (onSettings != null) {
                 Button settingsBtn = new Button("", UiHelper.icon(Feather.SETTINGS, 14));
                 settingsBtn.getStyleClass().addAll("ml-win-btn", "ml-settings-btn");
-                settingsBtn.setAccessibleText("Ayarlar");
-                settingsBtn.setTooltip(new Tooltip("Ayarlar"));
+                bind(settingsBtn.accessibleTextProperty(), "settings.title");
+                settingsBtn.setTooltip(localized(new Tooltip(), "settings.title"));
                 settingsBtn.setOnAction(e -> onSettings.run());
                 getChildren().add(settingsBtn);
             }
@@ -152,19 +155,20 @@ public class WindowTitleBar extends HBox {
     private MenuButton createAccountMenu(User user, Runnable onProfile, Runnable onAdmin, Runnable onLogout) {
         MenuButton menu = new MenuButton("", UiHelper.icon(Feather.USER, 14));
         menu.getStyleClass().addAll("ml-win-btn", "ml-account-menu");
-        String label = "Hesap (@" + user.getUsername() + ")";
-        menu.setAccessibleText(label);
-        menu.setTooltip(new Tooltip(label));
+        bind(menu.accessibleTextProperty(), "account.menu", user.getUsername());
+        Tooltip tip = new Tooltip();
+        tip.textProperty().bind(menu.accessibleTextProperty());
+        menu.setTooltip(tip);
 
-        MenuItem profile = new MenuItem("Profilim", UiHelper.icon(Feather.USER, 14));
+        MenuItem profile = localized(new MenuItem("", UiHelper.icon(Feather.USER, 14)), "ui.myProfile");
         profile.setOnAction(event -> onProfile.run());
         menu.getItems().add(profile);
         if (user.isAdmin()) {
-            MenuItem admin = new MenuItem("Yönetim", UiHelper.icon(Feather.SHIELD, 14));
+            MenuItem admin = localized(new MenuItem("", UiHelper.icon(Feather.SHIELD, 14)), "ui.administration");
             admin.setOnAction(event -> onAdmin.run());
             menu.getItems().add(admin);
         }
-        MenuItem logout = new MenuItem("Oturumu Kapat", UiHelper.icon(Feather.LOG_OUT, 14));
+        MenuItem logout = localized(new MenuItem("", UiHelper.icon(Feather.LOG_OUT, 14)), "ui.signOut");
         logout.setOnAction(event -> onLogout.run());
         menu.getItems().addAll(new SeparatorMenuItem(), logout);
         return menu;
@@ -182,9 +186,10 @@ public class WindowTitleBar extends HBox {
     }
 
     private Button createCommandButton(Consumer<Node> onCommandPalette) {
-        Button button = new Button("Deney veya komut ara... (Ctrl+P)", UiHelper.icon(Feather.SEARCH, 13));
+        Button button = localized(new Button("", UiHelper.icon(Feather.SEARCH, 13)), "ui.searchExperimentsOrCommandsCtrlp");
         button.getStyleClass().add("ml-command-trigger");
         button.setManaged(false);
+        button.textProperty().addListener((obs, before, after) -> requestLayout());
         button.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> focusBeforeCommandPress = focusOwner());
         button.addEventFilter(MouseEvent.MOUSE_RELEASED, event -> Platform.runLater(() -> focusBeforeCommandPress = null));
         button.setOnAction(event -> {

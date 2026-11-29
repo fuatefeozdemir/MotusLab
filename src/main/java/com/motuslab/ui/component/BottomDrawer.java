@@ -6,7 +6,6 @@ import com.motuslab.model.RunSample;
 import com.motuslab.model.RunStatusHistory;
 import com.motuslab.model.SimulationRun;
 import com.motuslab.ui.UiHelper;
-import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -28,21 +27,28 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import org.kordamp.ikonli.feather.Feather;
 
-import java.time.format.DateTimeFormatter;
+import java.util.function.Supplier;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import static com.motuslab.ui.I18n.bind;
+import static com.motuslab.ui.I18n.dateFormat;
+import static com.motuslab.ui.I18n.localized;
+import static com.motuslab.ui.I18n.message;
+import static com.motuslab.ui.I18n.runName;
+import static com.motuslab.ui.I18n.textBinding;
+import static com.motuslab.ui.I18n.translateCode;
+
 public class BottomDrawer extends VBox {
 
-    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss");
 
     private final TableView<RunSample> sampleTable = new TableView<>();
     private final TableView<RunParameterSnapshot> snapshotTable = new TableView<>();
     private final TableView<RunStatusHistory> historyTable = new TableView<>();
-    private final Label runContextLabel = new Label("Çalıştırma seçilmedi");
-    private final Label emptySamples = new Label("Görüntülenecek zaman serisi verisi yok.");
+    private final Label runContextLabel = localized(new Label(), "run.none");
+    private final Label emptySamples = localized(new Label(), "ui.noTimeseriesDataToDisplay");
     private final VBox failedSamples = new VBox(4);
 
     public BottomDrawer(Runnable onClose) {
@@ -51,7 +57,7 @@ public class BottomDrawer extends VBox {
         setPrefHeight(220);
 
         // --- Standart Panel Başlığı ---
-        Label title = new Label("VERİ & DENETİM");
+        Label title = localized(new Label(), "ui.dataAudit");
         title.getStyleClass().add("ml-inspector-kicker");
 
         runContextLabel.getStyleClass().addAll("ml-mono", "ml-text-muted");
@@ -66,7 +72,7 @@ public class BottomDrawer extends VBox {
         Button closeBtn = new Button("", UiHelper.icon(Feather.X, 14));
         closeBtn.getStyleClass().add("ml-icon-btn");
         closeBtn.setFocusTraversable(false);
-        closeBtn.setTooltip(new Tooltip("Paneli Gizle (Ctrl+J)"));
+        closeBtn.setTooltip(localized(new Tooltip(), "ui.hidePanelCtrlj"));
         closeBtn.setOnAction(e -> onClose.run());
 
         HBox header = new HBox(8, title, runContextLabel, spacer, closeBtn);
@@ -77,15 +83,15 @@ public class BottomDrawer extends VBox {
         configureSnapshotTable();
         configureHistoryTable();
 
-        Tab samplesTab = new Tab("Ham Veri", sampleTable);
+        Tab samplesTab = localized(new Tab("", sampleTable), "ui.rawData");
         samplesTab.setGraphic(UiHelper.icon(Feather.GRID, 12));
         samplesTab.setClosable(false);
 
-        Tab snapshotTab = new Tab("Parametre Snapshot", snapshotTable);
+        Tab snapshotTab = localized(new Tab("", snapshotTable), "ui.parameterSnapshot");
         snapshotTab.setGraphic(UiHelper.icon(Feather.SLIDERS, 12));
         snapshotTab.setClosable(false);
 
-        Tab historyTab = new Tab("Durum Geçmişi", historyTable);
+        Tab historyTab = localized(new Tab("", historyTable), "ui.statusHistory");
         historyTab.setGraphic(UiHelper.icon(Feather.ACTIVITY, 12));
         historyTab.setClosable(false);
 
@@ -93,9 +99,9 @@ public class BottomDrawer extends VBox {
         tabPane.getStyleClass().add("ml-drawer-tabs");
         VBox.setVgrow(tabPane, Priority.ALWAYS);
 
-        Label failedMessage = new Label("Çalıştırma başarısız olduğu için zaman serisi verisi oluşmadı.");
+        Label failedMessage = localized(new Label(), "ui.noTimeseriesDataWasGeneratedBecauseThe");
         failedMessage.setWrapText(true);
-        Hyperlink showHistory = new Hyperlink("Durum Geçmişini Aç");
+        Hyperlink showHistory = localized(new Hyperlink(), "ui.openStatusHistory");
         showHistory.setOnAction(event -> {
             tabPane.getSelectionModel().select(historyTab);
             historyTable.requestFocus();
@@ -127,24 +133,24 @@ public class BottomDrawer extends VBox {
     private void configureSnapshotTable() {
         snapshotTable.getStyleClass().add("ml-data-table");
         snapshotTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
-        snapshotTable.setPlaceholder(new Label("Seçili çalıştırmaya ait parametre snapshot'ı yok."));
+        snapshotTable.setPlaceholder(localized(new Label(), "ui.thisRunHasNoParameterSnapshot"));
 
         snapshotTable.getColumns().setAll(List.of(
-                textCol("Parametre", RunParameterSnapshot::getParameterName),
-                numberCol("Değer", s -> fmt(s.getValue())),
-                textCol("Birim", s -> s.getUnit() != null && !s.getUnit().isBlank() ? s.getUnit() : "—")
+                localized(textCol("", (RunParameterSnapshot s) -> translateCode("parameter", s.getParameterCode(), s.getParameterName())), "ui.parameter"),
+                localized(numberCol("", (RunParameterSnapshot s) -> fmt(s.getValue())), "ui.value"),
+                localized(textCol("", (RunParameterSnapshot s) -> s.getUnit() != null && !s.getUnit().isBlank() ? s.getUnit() : "—"), "ui.unit")
         ));
     }
 
     private void configureHistoryTable() {
         historyTable.getStyleClass().add("ml-data-table");
         historyTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
-        historyTable.setPlaceholder(new Label("Durum geçişi kaydı yok."));
+        historyTable.setPlaceholder(localized(new Label(), "ui.noStatusTransitionsRecorded"));
 
         historyTable.getColumns().setAll(List.of(
-                textCol("Zaman", h -> h.getChangedAt() != null ? h.getChangedAt().format(DATE_FMT) : "—"),
-                textCol("Önceki Durum", h -> h.getOldStatus() != null ? h.getOldStatus() : "—"),
-                textCol("Yeni Durum", RunStatusHistory::getNewStatus)
+                localized(textCol("", (RunStatusHistory h) -> h.getChangedAt() != null ? h.getChangedAt().format(dateFormat("date.seconds")) : "—"), "ui.time"),
+                localized(textCol("", (RunStatusHistory h) -> translateCode("status", h.getOldStatus(), h.getOldStatus() == null ? "—" : h.getOldStatus())), "ui.previousStatus"),
+                localized(textCol("", (RunStatusHistory h) -> translateCode("status", h.getNewStatus(), h.getNewStatus())), "ui.newStatus")
         ));
     }
 
@@ -158,10 +164,10 @@ public class BottomDrawer extends VBox {
         sampleTable.setItems(FXCollections.observableArrayList(samples));
         snapshotTable.setItems(FXCollections.observableArrayList(snapshots));
         historyTable.setItems(FXCollections.observableArrayList(history));
-        setRunContext(experiment, run, samples.size() + " örnek");
+        setRunContext(experiment, run, message("run.samples", samples.size()));
     }
 
-    public void showRunState(Experiment experiment, SimulationRun run, String state) {
+    public void showRunState(Experiment experiment, SimulationRun run, Supplier<String> state) {
         clearTables();
         setRunContext(experiment, run, state);
     }
@@ -169,7 +175,7 @@ public class BottomDrawer extends VBox {
     public void clear() {
         clearTables();
         sampleTable.setPlaceholder(emptySamples);
-        runContextLabel.setText("Çalıştırma seçilmedi");
+        bind(runContextLabel.textProperty(), "run.none");
     }
 
     private void clearTables() {
@@ -178,9 +184,9 @@ public class BottomDrawer extends VBox {
         historyTable.setItems(FXCollections.emptyObservableList());
     }
 
-    private void setRunContext(Experiment experiment, SimulationRun run, String suffix) {
+    private void setRunContext(Experiment experiment, SimulationRun run, Supplier<String> suffix) {
         sampleTable.setPlaceholder("FAILED".equals(run.getStatus()) ? failedSamples : emptySamples);
-        runContextLabel.setText(experiment.getTitle() + " · " + run.getDisplayName() + " · " + suffix);
+        bind(runContextLabel.textProperty(), () -> experiment.getTitle() + " · " + runName(run) + " · " + suffix.get());
     }
 
     private static <T> void enableRowCopy(TableView<T> table) {
@@ -217,7 +223,7 @@ public class BottomDrawer extends VBox {
 
     private static <T> TableColumn<T, String> textCol(String title, Function<T, String> mapper) {
         TableColumn<T, String> col = new TableColumn<>(title);
-        col.setCellValueFactory(cell -> new ReadOnlyStringWrapper(mapper.apply(cell.getValue())));
+        col.setCellValueFactory(cell -> textBinding(() -> mapper.apply(cell.getValue())));
         col.setSortable(false);
         return col;
     }

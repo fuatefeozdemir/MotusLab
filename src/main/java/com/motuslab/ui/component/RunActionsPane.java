@@ -25,6 +25,13 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.IntConsumer;
+import java.util.function.Supplier;
+
+import static com.motuslab.ui.I18n.bind;
+import static com.motuslab.ui.I18n.localized;
+import static com.motuslab.ui.I18n.message;
+import static com.motuslab.ui.I18n.runName;
+import static com.motuslab.ui.I18n.tr;
 
 public final class RunActionsPane extends HBox {
 
@@ -33,7 +40,7 @@ public final class RunActionsPane extends HBox {
     private final SimulationRunService runService;
     private final AppPreferences preferences;
     private final CsvExportService csvService = new CsvExportService();
-    private final BiConsumer<String, Boolean> feedbackHandler;
+    private final BiConsumer<Supplier<String>, Boolean> feedbackHandler;
     private final IntConsumer onRunsChanged;
     private final Button csvButton = new Button("CSV", UiHelper.icon(Feather.DOWNLOAD, 13));
     private final MenuButton moreButton = new MenuButton("", UiHelper.icon(Feather.MORE_HORIZONTAL, 14));
@@ -45,7 +52,7 @@ public final class RunActionsPane extends HBox {
     private boolean loading;
 
     public RunActionsPane(SimulationRunService runService, AppPreferences preferences,
-                          BiConsumer<String, Boolean> feedbackHandler,
+                          BiConsumer<Supplier<String>, Boolean> feedbackHandler,
                           IntConsumer onRunsChanged) {
         super(6);
         this.runService = runService;
@@ -56,17 +63,17 @@ public final class RunActionsPane extends HBox {
 
         csvButton.getStyleClass().add("ml-btn-secondary");
         csvButton.setGraphicTextGap(5);
-        csvButton.setTooltip(new Tooltip("CSV Olarak Dışa Aktar"));
+        csvButton.setTooltip(localized(new Tooltip(), "ui.exportAsCsv"));
         csvButton.setOnAction(event -> chooseCsvFile());
 
-        MenuItem edit = new MenuItem("Çalıştırma Adını / Notunu Düzenle", UiHelper.icon(Feather.EDIT_2, 14));
+        MenuItem edit = localized(new MenuItem("", UiHelper.icon(Feather.EDIT_2, 14)), "ui.editRunNameNotes");
         edit.setOnAction(event -> editRun());
-        MenuItem delete = new MenuItem("Çalıştırmayı Sil", UiHelper.icon(Feather.TRASH_2, 14, "ml-icon-danger"));
+        MenuItem delete = localized(new MenuItem("", UiHelper.icon(Feather.TRASH_2, 14, "ml-icon-danger")), "ui.deleteRun");
         delete.setOnAction(event -> deleteRun());
         moreButton.getItems().setAll(edit, delete);
         moreButton.getStyleClass().add("ml-btn-secondary");
-        moreButton.setAccessibleText("Çalıştırma İşlemleri");
-        moreButton.setTooltip(new Tooltip("Çalıştırma İşlemleri"));
+        bind(moreButton.accessibleTextProperty(), "ui.runActions");
+        moreButton.setTooltip(localized(new Tooltip(), "ui.runActions"));
 
         getChildren().addAll(csvButton, moreButton);
         updateButtons();
@@ -106,8 +113,8 @@ public final class RunActionsPane extends HBox {
             return;
         }
         FileChooser chooser = new FileChooser();
-        chooser.setTitle("CSV Olarak Dışa Aktar");
-        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV Dosyaları", "*.csv"));
+        chooser.setTitle(tr("ui.exportAsCsv"));
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(tr("ui.csvFiles"), "*.csv"));
         chooser.setInitialFileName("motuslab_run_" + target.run().getRunNumber() + ".csv");
         chooser.setInitialDirectory(preferences.csvFolder());
         File file = chooser.showSaveDialog(getScene() == null ? null : getScene().getWindow());
@@ -130,18 +137,18 @@ public final class RunActionsPane extends HBox {
             exporting.remove(runId);
             updateButtons();
             preferences.saveCsvFolder(file.getAbsoluteFile().getParentFile());
-            showFeedback(target, "CSV dışa aktarıldı: " + name, false);
+            showFeedback(target, message("run.exported", name), false);
         }, error -> {
             exporting.remove(runId);
             updateButtons();
-            showFeedback(target, UiTasks.errorMessage(error), true);
+            showFeedback(target, () -> UiTasks.errorMessage(error), true);
         });
     }
 
     private void editRun() {
         Selection target = selection;
         if (target != null && !moreButton.isDisabled() && EditRunDialog.show(target.run(), runService)) {
-            showFeedback(target, "Çalıştırma bilgileri güncellendi.", false);
+            showFeedback(target, message("ui.runDetailsUpdated"), false);
             onRunsChanged.accept(target.experiment().getId());
         }
     }
@@ -151,8 +158,8 @@ public final class RunActionsPane extends HBox {
         if (target == null || moreButton.isDisabled()) {
             return;
         }
-        boolean confirmed = UiHelper.showConfirm("Çalıştırmayı Sil", target.run().getDisplayName(),
-                "Bu çalıştırma ve sonuçları kalıcı olarak silinecek.");
+        boolean confirmed = UiHelper.showConfirm("ui.deleteRun", () -> runName(target.run()),
+                "run.deleteConfirmation");
         if (!confirmed || selection != target || moreButton.isDisabled()) {
             return;
         }
@@ -166,7 +173,7 @@ public final class RunActionsPane extends HBox {
         }, ignored -> {
             deleting.remove(runId);
             if (selection != null && selection.run().getId() == runId) {
-                showFeedback(target, "Çalıştırma silindi.", false);
+                showFeedback(target, message("ui.runDeleted"), false);
                 selectRun(null, null);
             }
             updateButtons();
@@ -174,11 +181,11 @@ public final class RunActionsPane extends HBox {
         }, error -> {
             deleting.remove(runId);
             updateButtons();
-            showFeedback(target, UiTasks.errorMessage(error), true);
+            showFeedback(target, () -> UiTasks.errorMessage(error), true);
         });
     }
 
-    private void showFeedback(Selection target, String message, boolean isError) {
+    private void showFeedback(Selection target, Supplier<String> message, boolean isError) {
         if (selection == target) {
             feedbackHandler.accept(message, isError);
         }

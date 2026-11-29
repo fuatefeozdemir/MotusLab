@@ -7,6 +7,7 @@ import java.util.prefs.Preferences;
 public final class AppPreferences {
 
     public enum Theme { LIGHT, DARK }
+    public enum Language { TR, EN }
 
     public enum PlaybackSpeed {
         QUARTER("0.25x"), HALF("0.5x"), NORMAL("1x"), DOUBLE("2x");
@@ -41,6 +42,14 @@ public final class AppPreferences {
 
     public void setTheme(Theme theme) {
         store.put("theme", theme.name());
+    }
+
+    public Language language() {
+        return readEnum("language", Language.TR);
+    }
+
+    public void setLanguage(Language language) {
+        store.put("language", language.name());
     }
 
     public boolean resumeOnStartup() {

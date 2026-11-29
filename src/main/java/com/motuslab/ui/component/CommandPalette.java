@@ -19,6 +19,9 @@ import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
 
+import static com.motuslab.ui.I18n.bind;
+import static com.motuslab.ui.I18n.localized;
+
 public final class CommandPalette extends StackPane {
 
     public record Entry(String title, String category, Runnable action) {}
@@ -38,12 +41,12 @@ public final class CommandPalette extends StackPane {
         backdrop.getStyleClass().add("ml-palette-backdrop");
         backdrop.setOnMouseClicked(event -> close());
 
-        search.setPromptText("Deney veya komut ara...");
-        search.setAccessibleText("Deney veya komut ara");
+        bind(search.promptTextProperty(), "ui.searchExperimentsOrCommands");
+        bind(search.accessibleTextProperty(), "palette.searchAccessible");
         search.textProperty().addListener((obs, oldText, newText) -> filterResults());
         results.setFocusTraversable(false);
         results.setFixedCellSize(34);
-        results.setPlaceholder(new Label("Sonuç bulunamadı."));
+        results.setPlaceholder(localized(new Label(), "ui.noResultsFound"));
         results.setCellFactory(list -> new ListCell<>() {
             @Override
             protected void updateItem(Entry entry, boolean empty) {
@@ -77,7 +80,7 @@ public final class CommandPalette extends StackPane {
             }
         });
 
-        Label shortcuts = new Label("↑ ↓ Seç  ·  Enter Uygula  ·  Esc Kapat");
+        Label shortcuts = localized(new Label(), "ui.selectEnterApplyEscClose");
         shortcuts.getStyleClass().addAll("ml-mono", "ml-text-muted");
         VBox card = new VBox(8, search, results, shortcuts);
         card.getStyleClass().add("ml-command-palette");

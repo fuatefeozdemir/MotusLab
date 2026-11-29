@@ -31,6 +31,13 @@ import org.kordamp.ikonli.feather.Feather;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Supplier;
+
+import static com.motuslab.ui.I18n.bind;
+import static com.motuslab.ui.I18n.localized;
+import static com.motuslab.ui.I18n.message;
+import static com.motuslab.ui.I18n.observe;
+import static com.motuslab.ui.I18n.runName;
 
 public class PlaybackPane extends BorderPane {
 
@@ -38,7 +45,7 @@ public class PlaybackPane extends BorderPane {
     private static final double PAD_RIGHT = 32;
     private static final double PAD_TOP = 28;
     private static final double PAD_BOTTOM = 42;
-    private static final String NO_RUN_MESSAGE = "Oynatmak için tamamlanmış bir çalıştırma seçin.";
+    private static final Supplier<String> NO_RUN_MESSAGE = message("playback.empty");
 
     private final Canvas backgroundCanvas = new Canvas();
     private final Canvas pathCanvas = new Canvas();
@@ -51,16 +58,16 @@ public class PlaybackPane extends BorderPane {
         }
     };
 
-    private final Label titleLabel = new Label("Canlı Hareket Sahnesi");
-    private final Label telemetryLabel = new Label(NO_RUN_MESSAGE);
+    private final Label titleLabel = localized(new Label(), "playback.title");
+    private final Label telemetryLabel = localized(new Label(), "playback.empty");
 
-    private final Button playPauseBtn = new Button("Oynat", UiHelper.icon(Feather.PLAY, 14, "ml-icon-light"));
+    private final Button playPauseBtn = localized(new Button("", UiHelper.icon(Feather.PLAY, 14, "ml-icon-light")), "playback.play");
     private final Button resetBtn = new Button("", UiHelper.icon(Feather.ROTATE_CCW, 14));
     private final Button stepBackBtn = new Button("", UiHelper.icon(Feather.SKIP_BACK, 14));
     private final Button stepForwardBtn = new Button("", UiHelper.icon(Feather.SKIP_FORWARD, 14));
     private final Slider scrubber = new Slider(0, 1, 0);
     private final Label timeLabel = new Label();
-    private final ToggleButton equalScaleBtn = new ToggleButton("Eşit Eksen Ölçeği");
+    private final ToggleButton equalScaleBtn = localized(new ToggleButton(), "ui.equalAxisScaling");
     private final ComboBox<String> speedBox = new ComboBox<>(
             FXCollections.observableArrayList("0.25x", "0.5x", "1x", "2x")
     );
@@ -75,7 +82,7 @@ public class PlaybackPane extends BorderPane {
     private double[] screenY = new double[0];
     private int drawnPathIndex;
     private UiTheme.CanvasColors colors;
-    private String emptyMessage = NO_RUN_MESSAGE;
+    private Supplier<String> emptyMessage = NO_RUN_MESSAGE;
 
     private int currentIndex = 0;
     private double simTime = 0.0;
@@ -144,13 +151,13 @@ public class PlaybackPane extends BorderPane {
         playPauseBtn.setOnAction(e -> togglePlay());
 
         resetBtn.getStyleClass().add("ml-btn-secondary");
-        resetBtn.setTooltip(new Tooltip("Başa Sar"));
-        resetBtn.setAccessibleText("Başa Sar");
+        resetBtn.setTooltip(localized(new Tooltip(), "ui.rewind"));
+        bind(resetBtn.accessibleTextProperty(), "ui.rewind");
         resetBtn.setDisable(true);
         resetBtn.setOnAction(e -> reset());
 
-        configureStepButton(stepBackBtn, "Bir Örnek Geri", -1);
-        configureStepButton(stepForwardBtn, "Bir Örnek İleri", 1);
+        configureStepButton(stepBackBtn, "ui.stepBackOneSample", -1);
+        configureStepButton(stepForwardBtn, "ui.stepForwardOneSample", 1);
 
         scrubber.setDisable(true);
         HBox.setHgrow(scrubber, Priority.ALWAYS);
@@ -170,7 +177,7 @@ public class PlaybackPane extends BorderPane {
         speedBox.setPrefWidth(82);
 
         equalScaleBtn.getStyleClass().add("ml-mode-btn");
-        equalScaleBtn.setTooltip(new Tooltip("X ve Y eksenlerinde 1 metre aynı uzunlukta gösterilir."));
+        equalScaleBtn.setTooltip(localized(new Tooltip(), "ui.oneMetreHasTheSameLengthOn"));
         equalScaleBtn.managedProperty().bind(equalScaleBtn.visibleProperty());
         equalScaleBtn.setVisible(false);
         equalScaleBtn.selectedProperty().addListener((obs, oldValue, selected) -> redrawLayers());
@@ -188,6 +195,11 @@ public class PlaybackPane extends BorderPane {
         VBox bottomWrap = new VBox(controls);
         bottomWrap.setPadding(new Insets(12, 0, 0, 0));
         setBottom(bottomWrap);
+        observe(this, () -> {
+            if (samples.isEmpty()) {
+                redrawLayers();
+            }
+        });
         UiTheme.observe(this, () -> {
             colors = UiTheme.canvasColors();
             redrawLayers();
@@ -207,8 +219,8 @@ public class PlaybackPane extends BorderPane {
 
     private void configureStepButton(Button button, String label, int offset) {
         button.getStyleClass().add("ml-btn-secondary");
-        button.setTooltip(new Tooltip(label));
-        button.setAccessibleText(label);
+        button.setTooltip(localized(new Tooltip(), label));
+        bind(button.accessibleTextProperty(), label);
         button.setOnAction(event -> step(offset));
     }
 
@@ -226,7 +238,8 @@ public class PlaybackPane extends BorderPane {
                 || samples.getFirst().getPositionY() != null;
         equalScaleBtn.setVisible(is2D);
 
-        titleLabel.setText(experiment.getTitle() + " — " + run.getDisplayName());
+        bind(titleLabel.textProperty(), () -> experiment.getTitle() + " — " + runName(run));
+        telemetryLabel.textProperty().unbind();
         computeBounds();
 
         playPauseBtn.setDisable(samples.size() < 2);
@@ -240,8 +253,8 @@ public class PlaybackPane extends BorderPane {
         redrawLayers();
     }
 
-    public void showMessage(String message) {
-        if (samples.isEmpty() && emptyMessage.equals(message)) {
+    public void showMessage(Supplier<String> message) {
+        if (samples.isEmpty() && emptyMessage.get().equals(message.get())) {
             return;
         }
         stop();
@@ -249,8 +262,8 @@ public class PlaybackPane extends BorderPane {
         currentIndex = 0;
         equalScaleBtn.setVisible(false);
         emptyMessage = message;
-        titleLabel.setText("Canlı Hareket Sahnesi");
-        telemetryLabel.setText(message);
+        bind(titleLabel.textProperty(), "playback.title");
+        bind(telemetryLabel.textProperty(), message);
         playPauseBtn.setDisable(true);
         resetBtn.setDisable(true);
         scrubber.setDisable(true);
@@ -278,7 +291,7 @@ public class PlaybackPane extends BorderPane {
             }
             playing = true;
             lastFrameNs = 0L;
-            playPauseBtn.setText("Duraklat");
+            bind(playPauseBtn.textProperty(), "playback.pause");
             playPauseBtn.setGraphic(UiHelper.icon(Feather.PAUSE, 14, "ml-icon-light"));
             timer.start();
         }
@@ -288,7 +301,7 @@ public class PlaybackPane extends BorderPane {
         playing = false;
         lastFrameNs = 0L;
         timer.stop();
-        playPauseBtn.setText("Oynat");
+        bind(playPauseBtn.textProperty(), "playback.play");
         playPauseBtn.setGraphic(UiHelper.icon(Feather.PLAY, 14, "ml-icon-light"));
     }
 
@@ -401,7 +414,7 @@ public class PlaybackPane extends BorderPane {
         if (samples.isEmpty()) {
             gc.setFill(colors.text());
             gc.setFont(Font.font("Inter", 13));
-            gc.fillText(emptyMessage, 24, 36);
+            gc.fillText(emptyMessage.get(), 24, 36);
         } else {
             double plotW = Math.max(10, width - PAD_LEFT - PAD_RIGHT);
             double plotH = Math.max(10, height - PAD_TOP - PAD_BOTTOM);

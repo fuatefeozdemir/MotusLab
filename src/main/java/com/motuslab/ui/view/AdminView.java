@@ -20,11 +20,19 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-import java.time.format.DateTimeFormatter;
+import java.util.function.Supplier;
+
+import static com.motuslab.ui.I18n.bind;
+import static com.motuslab.ui.I18n.cells;
+import static com.motuslab.ui.I18n.dateFormat;
+import static com.motuslab.ui.I18n.localized;
+import static com.motuslab.ui.I18n.message;
+import static com.motuslab.ui.I18n.textBinding;
+import static com.motuslab.ui.I18n.tr;
+import static com.motuslab.ui.I18n.translateCode;
 
 public final class AdminView extends TabPane {
 
-    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
 
     private final User currentUser;
     private final AdminService adminService;
@@ -45,8 +53,8 @@ public final class AdminView extends TabPane {
         this.currentUser = currentUser;
         this.adminService = adminService;
 
-        Tab users = new Tab("Kullanıcılar", buildAdminSection());
-        Tab stats = new Tab("Sistem İstatistikleri", buildStatsSection());
+        Tab users = localized(new Tab("", buildAdminSection()), "ui.users");
+        Tab stats = localized(new Tab("", buildStatsSection()), "ui.systemStatistics");
         setTabClosingPolicy(TabClosingPolicy.UNAVAILABLE);
         getTabs().setAll(users, stats);
         stats.selectedProperty().addListener((obs, oldValue, selected) -> {
@@ -67,29 +75,29 @@ public final class AdminView extends TabPane {
     }
 
     private VBox buildStatsSection() {
-        Label sectionTitle = new Label("Sistem İstatistikleri (Simülasyon Türüne Göre)");
+        Label sectionTitle = localized(new Label(), "ui.systemStatisticsBySimulationType");
         sectionTitle.getStyleClass().add("ml-section-title");
 
         statsTable = new TableView<>();
         statsTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         VBox.setVgrow(statsTable, Priority.ALWAYS);
 
-        TableColumn<SimulationTypeStat, String> typeCol = new TableColumn<>("Simülasyon Türü");
-        typeCol.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().simulationTypeName()));
+        TableColumn<SimulationTypeStat, String> typeCol = localized(new TableColumn<>(), "simulation.type");
+        typeCol.setCellValueFactory(c -> textBinding(() -> translateCode("simulation", c.getValue().simulationTypeCode(), c.getValue().simulationTypeName())));
 
-        TableColumn<SimulationTypeStat, String> expCol = new TableColumn<>("Deney Sayısı");
+        TableColumn<SimulationTypeStat, String> expCol = localized(new TableColumn<>(), "ui.experiments");
         expCol.setCellValueFactory(c -> new SimpleStringProperty(String.valueOf(c.getValue().experimentCount())));
 
-        TableColumn<SimulationTypeStat, String> totalCol = new TableColumn<>("Toplam Çalıştırma");
+        TableColumn<SimulationTypeStat, String> totalCol = localized(new TableColumn<>(), "ui.totalRuns");
         totalCol.setCellValueFactory(c -> new SimpleStringProperty(String.valueOf(c.getValue().totalRuns())));
 
-        TableColumn<SimulationTypeStat, String> compCol = new TableColumn<>("Tamamlanan");
+        TableColumn<SimulationTypeStat, String> compCol = localized(new TableColumn<>(), "ui.completed");
         compCol.setCellValueFactory(c -> new SimpleStringProperty(String.valueOf(c.getValue().completedRuns())));
 
-        TableColumn<SimulationTypeStat, String> failCol = new TableColumn<>("Başarısız");
+        TableColumn<SimulationTypeStat, String> failCol = localized(new TableColumn<>(), "ui.failed");
         failCol.setCellValueFactory(c -> new SimpleStringProperty(String.valueOf(c.getValue().failedRuns())));
 
-        TableColumn<SimulationTypeStat, String> rateCol = new TableColumn<>("Başarı Oranı");
+        TableColumn<SimulationTypeStat, String> rateCol = localized(new TableColumn<>(), "ui.successRate");
         rateCol.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().successRateText()));
 
         statsTable.getColumns().addAll(typeCol, expCol, totalCol, compCol, failCol, rateCol);
@@ -100,43 +108,44 @@ public final class AdminView extends TabPane {
     }
 
     private VBox buildAdminSection() {
-        Label sectionTitle = new Label("Kullanıcı Yönetimi");
+        Label sectionTitle = localized(new Label(), "ui.userManagement");
         sectionTitle.getStyleClass().add("ml-section-title");
 
         userTable = new TableView<>();
         userTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
-        userTable.setPlaceholder(new Label("Kullanıcılar yükleniyor…"));
+        userTable.setPlaceholder(localized(new Label(), "ui.loadingUsers"));
         VBox.setVgrow(userTable, Priority.ALWAYS);
 
-        TableColumn<User, String> usernameCol = new TableColumn<>("Kullanıcı Adı");
+        TableColumn<User, String> usernameCol = localized(new TableColumn<>(), "ui.username");
         usernameCol.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().getUsername()));
 
-        TableColumn<User, String> fullNameCol = new TableColumn<>("Ad Soyad");
+        TableColumn<User, String> fullNameCol = localized(new TableColumn<>(), "ui.fullName");
         fullNameCol.setCellValueFactory(c -> new SimpleStringProperty(
                 c.getValue().getFullName() != null ? c.getValue().getFullName() : "-"));
 
-        TableColumn<User, String> emailCol = new TableColumn<>("E-posta");
+        TableColumn<User, String> emailCol = localized(new TableColumn<>(), "account.email");
         emailCol.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().getEmail()));
 
-        TableColumn<User, String> roleCol = new TableColumn<>("Rol");
-        roleCol.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().getRoleName()));
+        TableColumn<User, String> roleCol = localized(new TableColumn<>(), "ui.role");
+        roleCol.setCellValueFactory(c -> textBinding(() -> translateCode("role", c.getValue().getRoleName(), c.getValue().getRoleName())));
 
-        TableColumn<User, String> statusCol = new TableColumn<>("Durum");
-        statusCol.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().isActive() ? "Aktif" : "Pasif"));
+        TableColumn<User, String> statusCol = localized(new TableColumn<>(), "ui.status");
+        statusCol.setCellValueFactory(c -> textBinding(() -> tr(c.getValue().isActive() ? "user.active" : "user.inactive")));
 
-        TableColumn<User, String> lastLoginCol = new TableColumn<>("Son Giriş");
-        lastLoginCol.setCellValueFactory(c -> new SimpleStringProperty(
-                c.getValue().getLastLoginAt() != null ? c.getValue().getLastLoginAt().format(DATE_FMT) : "-"));
+        TableColumn<User, String> lastLoginCol = localized(new TableColumn<>(), "ui.lastSignin");
+        lastLoginCol.setCellValueFactory(c -> textBinding(() -> c.getValue().getLastLoginAt() != null
+                ? c.getValue().getLastLoginAt().format(dateFormat("date.time")) : "-"));
 
         userTable.getColumns().addAll(usernameCol, fullNameCol, emailCol, roleCol, statusCol, lastLoginCol);
 
         roleBox = new ComboBox<>();
+        cells(roleBox, role -> translateCode("role", role, role));
         roleBox.setPrefWidth(150);
 
-        updateRoleBtn = new Button("Rolü Güncelle");
+        updateRoleBtn = localized(new Button(), "ui.updateRole");
         updateRoleBtn.getStyleClass().add("ml-btn-secondary");
 
-        toggleActiveBtn = new Button("Pasife Al");
+        toggleActiveBtn = new Button(tr("ui.deactivate"));
         feedbackLabel = new Label();
         feedbackLabel.setWrapText(true);
         UiHelper.clearFeedback(feedbackLabel);
@@ -149,7 +158,7 @@ public final class AdminView extends TabPane {
             String role = roleBox.getValue();
             if (selected != null) {
                 runUserChange(selected, () -> adminService.changeUserRole(selected.getId(), role),
-                        selected.getUsername() + " kullanıcısının rolü güncellendi.");
+                        message("account.roleUpdated", selected.getUsername()));
             }
         });
 
@@ -158,11 +167,11 @@ public final class AdminView extends TabPane {
             if (selected != null) {
                 boolean targetActive = !selected.isActive();
                 runUserChange(selected, () -> adminService.setUserActive(selected.getId(), targetActive),
-                        selected.getUsername() + (targetActive ? " aktif edildi." : " pasife alındı."));
+                        message(targetActive ? "account.activated" : "account.deactivated", selected.getUsername()));
             }
         });
 
-        HBox controls = new HBox(10, new Label("Rol:"), roleBox, updateRoleBtn, toggleActiveBtn);
+        HBox controls = new HBox(10, localized(new Label(), "admin.roleLabel"), roleBox, updateRoleBtn, toggleActiveBtn);
         controls.setAlignment(Pos.CENTER_LEFT);
 
         VBox card = new VBox(12, sectionTitle, userTable, controls, feedbackLabel);
@@ -170,7 +179,7 @@ public final class AdminView extends TabPane {
         return card;
     }
 
-    private void runUserChange(User target, Runnable work, String message) {
+    private void runUserChange(User target, Runnable work, Supplier<String> message) {
         changingUser = true;
         syncControls();
         UiTasks.run(() -> {
@@ -198,17 +207,19 @@ public final class AdminView extends TabPane {
 
     private void loadStats() {
         statsLoading = true;
-        statsTable.setPlaceholder(new Label("İstatistikler yükleniyor…"));
+        statsTable.setPlaceholder(localized(new Label(), "ui.loadingStatistics"));
         UiTasks.run(adminService::getSimulationTypeStats, stats -> {
             statsLoading = false;
             statsLoaded = true;
             if (UiHelper.isShowing(this)) {
-                statsTable.setPlaceholder(new Label("Gösterilecek istatistik yok."));
+                statsTable.setPlaceholder(localized(new Label(), "ui.noStatisticsToDisplay"));
                 statsTable.setItems(FXCollections.observableArrayList(stats));
             }
         }, error -> {
             statsLoading = false;
-            statsTable.setPlaceholder(new Label(UiTasks.errorMessage(error)));
+            Label problem = new Label();
+            bind(problem.textProperty(), () -> UiTasks.errorMessage(error));
+            statsTable.setPlaceholder(problem);
         });
     }
 
@@ -221,7 +232,7 @@ public final class AdminView extends TabPane {
                 return;
             }
             User selected = userTable.getSelectionModel().getSelectedItem();
-            userTable.setPlaceholder(new Label("Kullanıcı bulunamadı."));
+            userTable.setPlaceholder(localized(new Label(), "ui.userNotFound"));
             userTable.setItems(FXCollections.observableArrayList(users));
             if (selected != null) {
                 users.stream().filter(user -> user.getId() == selected.getId()).findFirst()
@@ -233,7 +244,7 @@ public final class AdminView extends TabPane {
 
     private void showError(Label feedback, Throwable error) {
         if (UiHelper.isShowing(this)) {
-            UiHelper.setFeedback(feedback, UiTasks.errorMessage(error), true);
+            UiHelper.setFeedback(feedback, () -> UiTasks.errorMessage(error), true);
         }
     }
 
@@ -249,7 +260,7 @@ public final class AdminView extends TabPane {
 
         if (!none) {
             roleBox.getSelectionModel().select(selected.getRoleName());
-            toggleActiveBtn.setText(selected.isActive() ? "Pasife Al" : "Aktif Et");
+            bind(toggleActiveBtn.textProperty(), selected.isActive() ? "ui.deactivate" : "ui.activate");
             toggleActiveBtn.getStyleClass().removeAll("ml-btn-danger", "ml-btn-primary");
             toggleActiveBtn.getStyleClass().add(selected.isActive() ? "ml-btn-danger" : "ml-btn-primary");
         }

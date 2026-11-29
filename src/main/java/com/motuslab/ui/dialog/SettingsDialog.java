@@ -1,6 +1,7 @@
 package com.motuslab.ui.dialog;
 
 import com.motuslab.service.AppPreferences;
+import com.motuslab.service.AppPreferences.Language;
 import com.motuslab.service.AppPreferences.PlaybackSpeed;
 import com.motuslab.service.AppPreferences.Theme;
 import com.motuslab.ui.UiHelper;
@@ -20,6 +21,13 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
 
+import static com.motuslab.ui.I18n.bind;
+import static com.motuslab.ui.I18n.cells;
+import static com.motuslab.ui.I18n.localized;
+import static com.motuslab.ui.I18n.message;
+import static com.motuslab.ui.I18n.tr;
+import static com.motuslab.ui.I18n.useLanguage;
+
 public final class SettingsDialog {
 
     private SettingsDialog() {}
@@ -27,39 +35,42 @@ public final class SettingsDialog {
     public static void show(Window owner, AppPreferences preferences, Runnable resetLayout, Runnable updatePlayback) {
         Dialog<Void> dialog = new Dialog<>();
         dialog.initOwner(owner);
-        dialog.setTitle("Ayarlar");
+        bind(dialog.titleProperty(), "settings.title");
         dialog.setResizable(true);
         dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
         UiHelper.styleDialog(dialog);
 
-        ComboBox<String> theme = new ComboBox<>();
-        theme.getItems().setAll("Açık", "Koyu");
-        theme.setValue(preferences.theme() == Theme.DARK ? "Koyu" : "Açık");
+        ComboBox<Theme> theme = new ComboBox<>();
+        theme.getItems().setAll(Theme.values());
+        cells(theme, option -> tr(option == Theme.DARK ? "theme.dark" : "theme.light"));
+        theme.setValue(preferences.theme());
         theme.setOnAction(event -> {
-            Theme selected = "Koyu".equals(theme.getValue()) ? Theme.DARK : Theme.LIGHT;
+            Theme selected = theme.getValue();
             preferences.setTheme(selected);
             UiTheme.apply(selected);
         });
-        ComboBox<String> language = new ComboBox<>();
-        language.getItems().setAll("TR", "EN");
-        language.setValue("TR");
-        language.setDisable(true);
-        Label languageNote = new Label("İngilizce çeviri hazırlanıyor.");
-        languageNote.getStyleClass().add("ml-text-secondary");
-        VBox general = section("Genel", row("Tema", theme), row("Dil", language), languageNote);
+        ComboBox<Language> language = new ComboBox<>();
+        language.getItems().setAll(Language.values());
+        language.setValue(preferences.language());
+        language.setOnAction(event -> {
+            Language selected = language.getValue();
+            preferences.setLanguage(selected);
+            useLanguage(selected);
+        });
+        VBox general = section("settings.general", row("settings.theme", theme), row("settings.language", language));
 
-        CheckBox resume = new CheckBox("Açılışta son deneye dön");
+        CheckBox resume = localized(new CheckBox(), "ui.resumeLastExperimentAtStartup");
         resume.setSelected(preferences.resumeOnStartup());
         resume.setOnAction(event -> preferences.setResumeOnStartup(resume.isSelected()));
-        Button reset = new Button("Panel Yerleşimini Sıfırla");
+        Button reset = localized(new Button(), "ui.resetPanelLayout");
         reset.getStyleClass().add("ml-btn-secondary");
         Label resetFeedback = new Label();
         UiHelper.clearFeedback(resetFeedback);
         reset.setOnAction(event -> {
             resetLayout.run();
-            UiHelper.setFeedback(resetFeedback, "Panel yerleşimi sıfırlandı.", false);
+            UiHelper.setFeedback(resetFeedback, message("ui.panelLayoutReset"), false);
         });
-        VBox workspace = section("Çalışma Alanı", resume, reset, resetFeedback);
+        VBox workspace = section("workspace.title", resume, reset, resetFeedback);
 
         ComboBox<PlaybackSpeed> speed = new ComboBox<>();
         speed.getItems().setAll(PlaybackSpeed.values());
@@ -68,16 +79,16 @@ public final class SettingsDialog {
             preferences.setPlaybackSpeed(speed.getValue());
             updatePlayback.run();
         });
-        CheckBox equalAxes = new CheckBox("2B sahnede eşit eksen ölçeği");
+        CheckBox equalAxes = localized(new CheckBox(), "ui.useEqualAxisScalingIn2d");
         equalAxes.setSelected(preferences.equalAxes());
         equalAxes.setOnAction(event -> {
             preferences.setEqualAxes(equalAxes.isSelected());
             updatePlayback.run();
         });
-        CheckBox csvFolder = new CheckBox("Son CSV klasörünü hatırla");
+        CheckBox csvFolder = localized(new CheckBox(), "ui.rememberLastCsvFolder");
         csvFolder.setSelected(preferences.rememberCsvFolder());
         csvFolder.setOnAction(event -> preferences.setRememberCsvFolder(csvFolder.isSelected()));
-        VBox analysis = section("Analiz ve Dışa Aktarma", row("Varsayılan oynatma hızı", speed), equalAxes, csvFolder);
+        VBox analysis = section("ui.analysisAndExport", row("ui.defaultPlaybackSpeed", speed), equalAxes, csvFolder);
 
         ScrollPane scroll = new ScrollPane(new VBox(12, general, workspace, analysis));
         scroll.getStyleClass().add("ml-scroll-pane");
@@ -90,7 +101,7 @@ public final class SettingsDialog {
     }
 
     private static VBox section(String title, Node... controls) {
-        Label heading = new Label(title);
+        Label heading = localized(new Label(), title);
         heading.getStyleClass().add("ml-section-title");
         VBox section = new VBox(10, heading);
         section.getChildren().addAll(controls);
@@ -99,7 +110,7 @@ public final class SettingsDialog {
     }
 
     private static HBox row(String title, Node control) {
-        Label label = new Label(title);
+        Label label = localized(new Label(), title);
         label.setLabelFor(control);
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);

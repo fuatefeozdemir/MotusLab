@@ -21,6 +21,12 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
+import static com.motuslab.ui.I18n.bind;
+import static com.motuslab.ui.I18n.cells;
+import static com.motuslab.ui.I18n.localized;
+import static com.motuslab.ui.I18n.message;
+import static com.motuslab.ui.I18n.translateCode;
+
 public final class ShareExperimentDialog {
 
     private ShareExperimentDialog() {
@@ -28,8 +34,8 @@ public final class ShareExperimentDialog {
 
     public static void show(Experiment experiment, ExperimentMemberService memberService) {
         Dialog<Void> dialog = new Dialog<>();
-        dialog.setTitle("Deneyi Paylaş");
-        dialog.setHeaderText(experiment.getTitle() + " — Üye Yönetimi");
+        bind(dialog.titleProperty(), "ui.shareExperiment");
+        bind(dialog.headerTextProperty(), "experiment.members", experiment.getTitle());
         dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
         UiHelper.styleDialog(dialog);
 
@@ -61,18 +67,19 @@ public final class ShareExperimentDialog {
                     Label userLabel = new Label("@" + item.getUsername());
                     userLabel.getStyleClass().add("ml-text-bold");
 
-                    Label permBadge = new Label(item.getPermission());
+                    Label permBadge = new Label();
+                    bind(permBadge.textProperty(), () -> translateCode("role", item.getPermission(), item.getPermission()));
                     permBadge.getStyleClass().add("ml-badge");
 
                     Region spacer = new Region();
                     HBox.setHgrow(spacer, Priority.ALWAYS);
 
-                    Button removeBtn = new Button("Çıkar");
+                    Button removeBtn = localized(new Button(), "ui.remove");
                     removeBtn.getStyleClass().add("ml-btn-danger");
                     removeBtn.setOnAction(e -> updateMembers(dialog, feedback,
                             () -> memberService.removeMember(experiment.getId(), item.getUserId()),
                             () -> {
-                                UiHelper.setFeedback(feedback, "@" + item.getUsername() + " çıkarıldı.", false);
+                                UiHelper.setFeedback(feedback, message("experiment.memberRemoved", item.getUsername()), false);
                                 refreshMembers.run();
                             }));
 
@@ -84,13 +91,14 @@ public final class ShareExperimentDialog {
         });
 
         TextField usernameField = new TextField();
-        usernameField.setPromptText("Kullanıcı adı");
+        bind(usernameField.promptTextProperty(), "account.usernamePrompt");
         HBox.setHgrow(usernameField, Priority.ALWAYS);
 
         ComboBox<String> permBox = new ComboBox<>(FXCollections.observableArrayList("VIEW", "RUN", "EDIT"));
+        cells(permBox, role -> translateCode("role", role, role));
         permBox.getSelectionModel().select("VIEW");
 
-        Button addBtn = new Button("Ekle / Güncelle");
+        Button addBtn = localized(new Button(), "ui.addUpdate");
         addBtn.getStyleClass().add("ml-btn-primary");
         addBtn.setOnAction(e -> {
             String username = usernameField.getText();
@@ -99,7 +107,7 @@ public final class ShareExperimentDialog {
                     () -> memberService.addOrUpdateMember(experiment.getId(), username, permission),
                     () -> {
                         usernameField.clear();
-                        UiHelper.setFeedback(feedback, "Üye yetkisi kaydedildi.", false);
+                        UiHelper.setFeedback(feedback, message("ui.memberAccessSaved"), false);
                         refreshMembers.run();
                     });
         });
@@ -107,9 +115,9 @@ public final class ShareExperimentDialog {
         HBox addRow = new HBox(8, usernameField, permBox, addBtn);
         addRow.setAlignment(Pos.CENTER_LEFT);
 
-        Label addTitle = new Label("Yeni Üye Ekle veya Yetki Güncelle");
+        Label addTitle = localized(new Label(), "ui.addAMemberOrUpdateAccess");
         addTitle.getStyleClass().add("ml-text-bold");
-        Label listTitle = new Label("Mevcut Üyeler");
+        Label listTitle = localized(new Label(), "ui.currentMembers");
         listTitle.getStyleClass().add("ml-text-bold");
 
         VBox content = new VBox(12, addTitle, addRow, feedback, new Separator(), listTitle, memberListView);
@@ -135,7 +143,7 @@ public final class ShareExperimentDialog {
     private static void showError(Dialog<Void> dialog, Label feedback, Throwable error) {
         if (dialog.isShowing()) {
             dialog.getDialogPane().getContent().setDisable(false);
-            UiHelper.setFeedback(feedback, UiTasks.errorMessage(error), true);
+            UiHelper.setFeedback(feedback, () -> UiTasks.errorMessage(error), true);
         }
     }
 }

@@ -15,15 +15,17 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import org.kordamp.ikonli.feather.Feather;
 
-import java.time.format.DateTimeFormatter;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.Consumer;
 
-public class OverviewView extends ScrollPane {
+import static com.motuslab.ui.I18n.bind;
+import static com.motuslab.ui.I18n.dateFormat;
+import static com.motuslab.ui.I18n.localized;
+import static com.motuslab.ui.I18n.message;
+import static com.motuslab.ui.I18n.tr;
+import static com.motuslab.ui.I18n.translateCode;
 
-    private static final DateTimeFormatter SHORT_DATE_FMT =
-            DateTimeFormatter.ofPattern("d MMM yyyy", Locale.of("tr", "TR"));
+public class OverviewView extends ScrollPane {
 
     private final Consumer<Experiment> onOpenExperiment;
     private final VBox content = new VBox(16);
@@ -31,7 +33,7 @@ public class OverviewView extends ScrollPane {
     private final VBox resumeSection = new VBox(8);
     private final HBox header = new HBox(12);
     private final FlowPane actions = new FlowPane(8, 8);
-    private final Button compareButton = new Button("Karşılaştırma");
+    private final Button compareButton = localized(new Button(), "comparison.title");
     private final VBox firstExperiment;
     private Experiment comparisonExperiment;
 
@@ -44,7 +46,7 @@ public class OverviewView extends ScrollPane {
         setFitToWidth(true);
         getStyleClass().add("ml-scroll-pane");
 
-        Label title = new Label("Çalışma Alanı");
+        Label title = localized(new Label(), "workspace.title");
         title.getStyleClass().add("ml-page-title");
         compareButton.getStyleClass().add("ml-btn-secondary");
         compareButton.setOnAction(event -> onOpenComparison.accept(comparisonExperiment));
@@ -60,19 +62,19 @@ public class OverviewView extends ScrollPane {
         content.getStyleClass().add("ml-detail-pane");
         setContent(content);
 
-        Label firstTitle = new Label("İlk deneyini oluştur");
+        Label firstTitle = localized(new Label(), "ui.createYourFirstExperiment");
         firstTitle.getStyleClass().add("ml-page-title");
-        Label firstHint = new Label("Bir simülasyon türü seçerek başlayabilirsin.");
+        Label firstHint = localized(new Label(), "ui.chooseASimulationTypeToGetStarted");
         firstHint.getStyleClass().add("ml-text-secondary");
         firstExperiment = new VBox(10, firstTitle, firstHint, newExperimentButton(onNewExperiment));
         firstExperiment.setAlignment(Pos.CENTER_LEFT);
         firstExperiment.getStyleClass().add("ml-card");
 
-        showCatalogMessage("Deneyler yükleniyor…");
+        showCatalogMessage("overview.loading");
     }
 
     public void showCatalogMessage(String message) {
-        Label label = new Label(message);
+        Label label = localized(new Label(), message);
         label.getStyleClass().add("ml-text-secondary");
         content.getChildren().setAll(label);
     }
@@ -93,10 +95,11 @@ public class OverviewView extends ScrollPane {
         Integer focusedId = getScene() != null && getScene().getFocusOwner() instanceof Button button
                 && button.getParent() == recentList ? (Integer) button.getUserData() : null;
         List<Button> rows = experiments.stream().limit(7)
-                .map(exp -> buildExperimentRow(exp, exp.getSimulationTypeName(), () -> onOpenExperiment.accept(exp)))
+                .map(exp -> buildExperimentRow(exp, () -> translateCode("simulation", exp.getSimulationTypeCode(),
+                        exp.getSimulationTypeName()), () -> onOpenExperiment.accept(exp)))
                 .toList();
         recentList.getChildren().setAll(rows);
-        Label recentTitle = new Label("Son Deneyler");
+        Label recentTitle = localized(new Label(), "ui.recentExperiments");
         recentTitle.getStyleClass().add("ml-section-title");
         content.getChildren().setAll(header, resumeSection, recentTitle, recentList);
         if (focusedId != null) {
@@ -110,36 +113,39 @@ public class OverviewView extends ScrollPane {
             resumeSection.getChildren().clear();
             return;
         }
-        Label heading = new Label("Son Açılan");
+        Label heading = localized(new Label(), "overview.lastOpened");
         heading.getStyleClass().add("ml-section-title");
-        Button row = buildExperimentRow(experiment, mode, resume);
+        Button row = buildExperimentRow(experiment, message(mode), resume);
         VBox card = new VBox(row);
         card.getStyleClass().add("ml-editorial-list");
         resumeSection.getChildren().setAll(heading, card);
     }
 
     private Button newExperimentButton(Runnable onNewExperiment) {
-        Button button = new Button("Yeni Deney", UiHelper.icon(Feather.PLUS, 15, "ml-icon-light"));
+        Button button = localized(new Button("", UiHelper.icon(Feather.PLUS, 15, "ml-icon-light")), "ui.newExperiment");
         button.getStyleClass().add("ml-btn-primary");
         button.setOnAction(event -> onNewExperiment.run());
         return button;
     }
 
-    private Button buildExperimentRow(Experiment experiment, String subtitle, Runnable open) {
+    private Button buildExperimentRow(Experiment experiment, java.util.function.Supplier<String> subtitle, Runnable open) {
         Label title = new Label(experiment.getTitle());
         title.getStyleClass().add("ml-text-bold");
-        Label type = new Label(subtitle);
+        Label type = new Label();
+        bind(type.textProperty(), subtitle);
         type.getStyleClass().add("ml-text-secondary");
         VBox description = new VBox(3, title, type);
         description.setMinWidth(0);
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        Label date = new Label(experiment.getUpdatedAt() == null ? "" : experiment.getUpdatedAt().format(SHORT_DATE_FMT));
+        Label date = new Label();
+        bind(date.textProperty(), () -> experiment.getUpdatedAt() == null ? ""
+                : experiment.getUpdatedAt().format(dateFormat("date.short")));
         date.getStyleClass().addAll("ml-mono", "ml-text-secondary");
         HBox details = new HBox(10, description, spacer, date);
         if (experiment.isArchived()) {
-            Label archive = new Label("Arşiv");
+            Label archive = localized(new Label(), "experiment.archive");
             archive.getStyleClass().add("ml-text-secondary");
             details.getChildren().add(archive);
         }
@@ -150,8 +156,8 @@ public class OverviewView extends ScrollPane {
         Button row = new Button(experiment.getTitle(), details);
         row.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
         row.setUserData(experiment.getId());
-        row.setAccessibleText(experiment.getTitle() + ", " + subtitle
-                + (experiment.isArchived() ? ", Arşiv" : ""));
+        bind(row.accessibleTextProperty(), () -> experiment.getTitle() + ", " + subtitle.get()
+                + (experiment.isArchived() ? tr("experiment.archivedSuffix") : ""));
         row.setMaxWidth(Double.MAX_VALUE);
         row.setMinWidth(0);
         row.getStyleClass().add("ml-editorial-row");

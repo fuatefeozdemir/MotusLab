@@ -1,14 +1,20 @@
 package com.motuslab.ui.component;
 
 import javafx.geometry.Pos;
+
+import java.util.function.Supplier;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 
+import static com.motuslab.ui.I18n.bind;
+import static com.motuslab.ui.I18n.localized;
+import static com.motuslab.ui.I18n.message;
+
 public class StatusBar extends HBox {
 
-    private final Label contextLabel = new Label("Hazır");
+    private final Label contextLabel = localized(new Label(), "workspace.ready");
     private final Label detailLabel = new Label("");
     private final Label durationLabel = new Label("");
 
@@ -24,7 +30,7 @@ public class StatusBar extends HBox {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        Label shortcutsLabel = new Label("F5: Çalıştır  ·  Ctrl+S: Kaydet  ·  Ctrl+B: Explorer  ·  Ctrl+J: Çıktı");
+        Label shortcutsLabel = localized(new Label(), "ui.f5RunCtrlsSaveCtrlbExplorerCtrlj");
         shortcutsLabel.getStyleClass().add("ml-status-muted");
 
         getChildren().addAll(
@@ -36,21 +42,21 @@ public class StatusBar extends HBox {
         );
     }
 
-    public void setContext(String context, String detail) {
-        contextLabel.setText(context != null && !context.isBlank() ? context : "Hazır");
-        detailLabel.setText(detail != null ? detail : "");
+    public void setContext(Supplier<String> context, Supplier<String> detail) {
+        bind(contextLabel.textProperty(), context);
+        bind(detailLabel.textProperty(), detail);
     }
 
     public void setLastDuration(long elapsedMs) {
-        durationLabel.setText("· Son süre: " + elapsedMs + " ms");
+        bind(durationLabel.textProperty(), "workspace.duration", elapsedMs);
     }
 
     public void clearLastDuration() {
+        durationLabel.textProperty().unbind();
         durationLabel.setText("");
     }
 
     public void clearContext() {
-        contextLabel.setText("Hazır");
-        detailLabel.setText("");
+        setContext(message("workspace.ready"), () -> "");
     }
 }
