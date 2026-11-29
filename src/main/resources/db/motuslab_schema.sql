@@ -271,7 +271,70 @@ CREATE OR REPLACE FUNCTION sp_create_run_record(
     p_experiment_id INTEGER,
     p_user_id       INTEGER
 )
-    RETURNS INTEGER AS $$ DECLARE v_owner_id     INTEGER; v_is_archived  BOOLEAN; v_user_active  BOOLEAN; v_has_perm     BOOLEAN; v_next_run_num INTEGER; v_run_id       INTEGER; BEGIN -- 1. Kullanıcı varlık ve aktiflik kontrolü SELECT is_active INTO v_user_active FROM users WHERE id = p_user_id;      IF NOT FOUND OR v_user_active = FALSE THEN RAISE EXCEPTION 'Kullanıcı bulunamadı veya hesap pasif durumda (user_id: \%).', p_user_id; END IF;      -- 2. Deney satırını kilitle (eşzamanlı run_number çakışmasını önler) SELECT owner_id, is_archived INTO v_owner_id, v_is_archived FROM experiments WHERE id = p_experiment_id FOR UPDATE;      IF NOT FOUND THEN RAISE EXCEPTION 'Deney bulunamadı (experiment_id: \%).', p_experiment_id; END IF;      IF v_is_archived = TRUE THEN RAISE EXCEPTION 'Arşivlenmiş bir deney için yeni çalıştırma başlatılamaz.'; END IF;      -- 3. Çalıştırma yetkisi kontrolü (sahip veya RUN/EDIT üyesi) IF p_user_id = v_owner_id THEN v_has_perm := TRUE; ELSE SELECT EXISTS ( SELECT 1 FROM experiment_members WHERE experiment_id = p_experiment_id AND user_id = p_user_id AND permission IN ('RUN', 'EDIT') ) INTO v_has_perm; END IF;      IF NOT v_has_perm THEN RAISE EXCEPTION 'Bu deneyi çalıştırma yetkiniz yok.'; END IF;      -- 4. Deney içi sıradaki run_number değerini hesapla ve kaydı oluştur SELECT COALESCE(MAX(run_number), 0) + 1 INTO v_next_run_num FROM simulation_runs WHERE experiment_id = p_experiment_id;      INSERT INTO simulation_runs (experiment_id, run_number, triggered_by, status) VALUES (p_experiment_id, v_next_run_num, p_user_id, 'CREATED') RETURNING id INTO v_run_id;      -- 5. Güncel deney parametrelerini değişmez snapshot olarak kopyala INSERT INTO run_parameter_snapshots (run_id, parameter_definition_id, value) SELECT v_run_id, parameter_definition_id, value FROM experiment_parameters WHERE experiment_id = p_experiment_id;      RETURN v_run_id; END; $$ LANGUAGE plpgsql;
+RETURNS INTEGER AS $$
+DECLARE
+    v_owner_id     INTEGER;
+    v_is_archived  BOOLEAN;
+    v_user_active  BOOLEAN;
+    v_has_perm     BOOLEAN;
+    v_next_run_num INTEGER;
+    v_run_id       INTEGER;
+BEGIN
+    -- Kullanıcının varlığını ve aktifliğini doğrula.
+    SELECT is_active INTO v_user_active
+    FROM users
+    WHERE id = p_user_id;
+
+    IF NOT FOUND OR v_user_active = FALSE THEN
+        RAISE EXCEPTION 'Kullanıcı bulunamadı veya hesap pasif durumda (user_id: %).', p_user_id;
+    END IF;
+
+    -- Çalıştırma numarası tahsisini deney satırında sıraya al.
+    SELECT owner_id, is_archived INTO v_owner_id, v_is_archived
+    FROM experiments
+    WHERE id = p_experiment_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Deney bulunamadı (experiment_id: %).', p_experiment_id;
+    END IF;
+    IF v_is_archived THEN
+        RAISE EXCEPTION 'Arşivlenmiş bir deney için yeni çalıştırma başlatılamaz.';
+    END IF;
+
+    IF p_user_id = v_owner_id THEN
+        v_has_perm := TRUE;
+    ELSE
+        SELECT EXISTS (
+            SELECT 1
+            FROM experiment_members
+            WHERE experiment_id = p_experiment_id
+              AND user_id = p_user_id
+              AND permission IN ('RUN', 'EDIT')
+        ) INTO v_has_perm;
+    END IF;
+
+    IF NOT v_has_perm THEN
+        RAISE EXCEPTION 'Bu deneyi çalıştırma yetkiniz yok.';
+    END IF;
+
+    SELECT COALESCE(MAX(run_number), 0) + 1 INTO v_next_run_num
+    FROM simulation_runs
+    WHERE experiment_id = p_experiment_id;
+
+    INSERT INTO simulation_runs (experiment_id, run_number, triggered_by, status)
+    VALUES (p_experiment_id, v_next_run_num, p_user_id, 'CREATED')
+    RETURNING id INTO v_run_id;
+
+    -- Çalıştırma kaydı ile parametre snapshot'ını aynı işlemde oluştur.
+    INSERT INTO run_parameter_snapshots (run_id, parameter_definition_id, value)
+    SELECT v_run_id, parameter_definition_id, value
+    FROM experiment_parameters
+    WHERE experiment_id = p_experiment_id;
+
+    RETURN v_run_id;
+END;
+$$ LANGUAGE plpgsql;
 
 -- ============================================================================
 -- VIEW: DENEY ÖZET GÖRÜNÜMÜ
