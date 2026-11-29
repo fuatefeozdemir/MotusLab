@@ -19,7 +19,10 @@ import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import org.kordamp.ikonli.feather.Feather;
 
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -38,7 +41,7 @@ public class ProfileAdminView extends ScrollPane {
     private Button toggleActiveBtn;
     private Label feedbackLabel;
 
-    public ProfileAdminView(User currentUser, AdminService adminService) {
+    public ProfileAdminView(User currentUser, AdminService adminService, Runnable onLogout) {
         this.currentUser = currentUser;
         this.adminService = adminService;
 
@@ -48,9 +51,29 @@ public class ProfileAdminView extends ScrollPane {
         Label title = new Label(currentUser.isAdmin() ? "Profil ve Yönetim" : "Profilim");
         title.getStyleClass().add("ml-page-title");
 
+        Region headerSpacer = new Region();
+        HBox.setHgrow(headerSpacer, Priority.ALWAYS);
+
+        Button logoutBtn = new Button("Çıkış Yap", UiHelper.icon(Feather.LOG_OUT, 14, "ml-icon-danger"));
+        logoutBtn.getStyleClass().add("ml-btn-danger");
+        logoutBtn.setGraphicTextGap(6);
+        logoutBtn.setOnAction(e -> {
+            boolean ok = UiHelper.showConfirm(
+                    "Oturumu Kapat",
+                    "Hesaptan çıkış yapmak istediğinize emin misiniz?",
+                    "Kaydedilmemiş parametre değişiklikleri varsa kaybolacaktır."
+            );
+            if (ok && onLogout != null) {
+                onLogout.run();
+            }
+        });
+
+        HBox header = new HBox(12, title, headerSpacer, logoutBtn);
+        header.setAlignment(Pos.CENTER_LEFT);
+
         VBox profileCard = buildProfileCard();
 
-        VBox content = new VBox(20, title, profileCard);
+        VBox content = new VBox(20, header, profileCard);
         content.getStyleClass().add("ml-detail-pane");
 
         if (currentUser.isAdmin()) {

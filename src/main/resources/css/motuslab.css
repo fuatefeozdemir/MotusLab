@@ -828,3 +828,9 @@
     -fx-border-radius:      10;
     -fx-background-radius:  10;
 }
+
+.ml-activity-divider {
+    -fx-background-color:   -ml-border-subtle;
+    -fx-pref-height:        1;
+    -fx-max-height:         1;
+}
