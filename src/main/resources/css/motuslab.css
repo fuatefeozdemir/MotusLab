@@ -904,3 +904,58 @@
     -fx-font-weight:        bold;
     -fx-effect:             dropshadow(gaussian, rgba(32, 45, 62, 0.08), 4, 0, 0, 1);
 }
+
+/* --- Islands Rafine (Mevcut Marka Renkleriyle) --- */
+.ml-workbench-root {
+    -fx-background-color:   -ml-bg;
+}
+
+.ml-island {
+    -fx-background-color:   -ml-surface-elevated;
+    -fx-background-radius:  10;
+    -fx-border-color:       -ml-border;
+    -fx-border-width:       1;
+    -fx-border-radius:      10;
+}
+
+.ml-workbench-split > .split-pane-divider {
+    -fx-background-color:   transparent;
+    -fx-padding:            4;
+}
+
+.ml-workbench-split > .split-pane-divider > .vertical-grabber,
+.ml-workbench-split > .split-pane-divider > .horizontal-grabber {
+    -fx-background-color:   transparent;
+    -fx-border-color:       transparent;
+}
+
+.ml-tool-strip {
+    -fx-background-color:   transparent;
+    -fx-min-width:          42;
+    -fx-max-width:          42;
+    -fx-padding:            8 4 8 4;
+}
+
+.ml-tool-strip-btn {
+    -fx-background-color:   transparent;
+    -fx-background-radius:  8;
+    -fx-min-width:          34;
+    -fx-min-height:         34;
+    -fx-cursor:             hand;
+}
+
+.ml-tool-strip-btn:hover {
+    -fx-background-color:   -ml-hover;
+}
+
+.ml-tool-strip-btn-active {
+    -fx-background-color:   rgba(215, 16, 97, 0.10);
+}
+
+.ml-titlebar-sep {
+    -fx-background-color:   -ml-border-subtle;
+    -fx-min-width:          1;
+    -fx-max-width:          1;
+    -fx-min-height:         16;
+    -fx-max-height:         16;
+}

@@ -1,10 +1,12 @@
 package com.motuslab.ui.component;
 
+import com.motuslab.model.User;
 import com.motuslab.ui.UiHelper;
 import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.HBox;
@@ -27,6 +29,16 @@ public class WindowTitleBar extends HBox {
     private double dragOffsetY;
 
     public WindowTitleBar(Stage stage, String titleText) {
+        this(stage, titleText, null, null, null);
+    }
+
+    public WindowTitleBar(
+            Stage stage,
+            String titleText,
+            User currentUser,
+            Runnable onProfile,
+            Runnable onSettings
+    ) {
         super(8);
         getStyleClass().add("ml-titlebar");
         setAlignment(Pos.CENTER_LEFT);
@@ -49,6 +61,35 @@ public class WindowTitleBar extends HBox {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
+        getChildren().addAll(titleLabel, spacer);
+
+        if (currentUser != null) {
+            if (onSettings != null) {
+                Button settingsBtn = new Button("", UiHelper.icon(Feather.SETTINGS, 14));
+                settingsBtn.getStyleClass().add("ml-win-btn");
+                settingsBtn.setFocusTraversable(false);
+                settingsBtn.setTooltip(new Tooltip("Ayarlar"));
+                settingsBtn.setOnAction(e -> onSettings.run());
+                getChildren().add(settingsBtn);
+            }
+
+            if (onProfile != null) {
+                Feather profileIcon = currentUser.isAdmin() ? Feather.SHIELD : Feather.USER;
+                String profileTip = (currentUser.isAdmin() ? "Profil ve Yönetim" : "Profil")
+                        + " (@" + currentUser.getUsername() + ")";
+                Button profileBtn = new Button("", UiHelper.icon(profileIcon, 14));
+                profileBtn.getStyleClass().add("ml-win-btn");
+                profileBtn.setFocusTraversable(false);
+                profileBtn.setTooltip(new Tooltip(profileTip));
+                profileBtn.setOnAction(e -> onProfile.run());
+                getChildren().add(profileBtn);
+            }
+
+            Region sep = new Region();
+            sep.getStyleClass().add("ml-titlebar-sep");
+            getChildren().add(sep);
+        }
+
         Button minBtn = new Button("", UiHelper.icon(Feather.MINUS, 14));
         minBtn.getStyleClass().add("ml-win-btn");
         minBtn.setFocusTraversable(false);
@@ -67,7 +108,7 @@ public class WindowTitleBar extends HBox {
         closeBtn.setFocusTraversable(false);
         closeBtn.setOnAction(e -> stage.close());
 
-        getChildren().addAll(titleLabel, spacer, minBtn, maxBtn, closeBtn);
+        getChildren().addAll(minBtn, maxBtn, closeBtn);
 
         setOnMousePressed(e -> {
             dragOffsetX = e.getSceneX();

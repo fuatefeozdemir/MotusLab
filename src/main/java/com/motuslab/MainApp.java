@@ -79,7 +79,8 @@ public class MainApp extends Application {
         AuthView authView = new AuthView(authService, this::showDashboard);
         primaryStage.setMinWidth(680);
         primaryStage.setMinHeight(580);
-        primaryStage.setScene(createScene(authView, 920, 660));
+        WindowTitleBar titleBar = new WindowTitleBar(primaryStage, "MotusLab");
+        primaryStage.setScene(createScene(titleBar, authView, 920, 660));
         primaryStage.centerOnScreen();
     }
 
@@ -97,13 +98,20 @@ public class MainApp extends Application {
         primaryStage.setMinWidth(1040);
         primaryStage.setMinHeight(660);
         WindowTitleBar.maximizeToVisualBounds(primaryStage);
-        primaryStage.setScene(createScene(dashboardView, primaryStage.getWidth(), primaryStage.getHeight()));
+        WindowTitleBar titleBar = new WindowTitleBar(
+                primaryStage,
+                "MotusLab",
+                user,
+                dashboardView::openProfileDialog,
+                dashboardView::openSettingsDialog
+        );
+        primaryStage.setScene(createScene(titleBar, dashboardView, primaryStage.getWidth(), primaryStage.getHeight()));
     }
 
-    private Scene createScene(Parent content, double width, double height) {
+    private Scene createScene(WindowTitleBar titleBar, Parent content, double width, double height) {
         BorderPane frame = new BorderPane();
         frame.getStyleClass().add("ml-window-frame");
-        frame.setTop(new WindowTitleBar(primaryStage, "MotusLab"));
+        frame.setTop(titleBar);
         frame.setCenter(content);
 
         Scene scene = new Scene(frame, width, height);

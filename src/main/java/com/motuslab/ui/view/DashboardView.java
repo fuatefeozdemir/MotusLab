@@ -19,6 +19,7 @@ import com.motuslab.ui.component.BottomDrawer;
 import com.motuslab.ui.component.ExperimentDetailPane;
 import com.motuslab.ui.component.ExplorerPane;
 import com.motuslab.ui.component.PlaybackPane;
+import com.motuslab.ui.component.RightToolBar;
 import com.motuslab.ui.component.RunResultPane;
 import com.motuslab.ui.component.StatusBar;
 import com.motuslab.ui.dialog.EditExperimentDialog;
@@ -29,6 +30,7 @@ import javafx.collections.ListChangeListener;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Orientation;
+import javafx.scene.control.Alert;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
@@ -51,6 +53,7 @@ public class DashboardView extends BorderPane {
     private final Runnable onLogout;
 
     private final ActivityBar activityBar;
+    private final RightToolBar rightToolBar;
     private final ExplorerPane explorerPane;
     private final BottomDrawer bottomDrawer;
     private final StatusBar statusBar;
@@ -92,7 +95,8 @@ public class DashboardView extends BorderPane {
 
         getStyleClass().add("ml-workbench-root");
 
-        this.activityBar = new ActivityBar(currentUser, this::handleActivitySelect);
+        this.activityBar = new ActivityBar(this::handleActivitySelect);
+        this.rightToolBar = new RightToolBar(this::toggleInspector);
         this.bottomDrawer = new BottomDrawer(this::toggleBottomDrawer);
         this.statusBar = new StatusBar();
 
@@ -112,7 +116,6 @@ public class DashboardView extends BorderPane {
                 this::openDefaultComparison,
                 this::openExperimentWorkspace
         );
-
         this.overviewView.getStyleClass().add("ml-island");
 
         this.comparisonView = new ComparisonView(simulationRunService);
@@ -157,15 +160,16 @@ public class DashboardView extends BorderPane {
         mainSplitPane.getStyleClass().add("ml-workbench-split");
         mainSplitPane.getItems().addAll(explorerPane, centerSplitPane);
         mainSplitPane.setDividerPositions(lastExplorerDivider);
-        BorderPane.setMargin(mainSplitPane, new Insets(8));
+        BorderPane.setMargin(mainSplitPane, new Insets(8, 0, 8, 0));
 
         setLeft(activityBar);
         setCenter(mainSplitPane);
+        setRight(rightToolBar);
         setBottom(statusBar);
 
         activityBar.setExplorerOpen(true);
-        activityBar.setInspectorOpen(true);
         activityBar.setDrawerOpen(false);
+        rightToolBar.setInspectorOpen(true);
 
         refreshExperiments();
         statusBar.setContext("Hazır", cachedExperiments.size() + " deney");
@@ -175,6 +179,19 @@ public class DashboardView extends BorderPane {
                 newScene.addEventFilter(KeyEvent.KEY_PRESSED, this::handleShortcut);
             }
         });
+    }
+
+    public void openProfileDialog() {
+        ProfileAdminDialog.show(currentUser, adminService, onLogout);
+    }
+
+    public void openSettingsDialog() {
+        Alert info = new Alert(Alert.AlertType.INFORMATION);
+        info.setTitle("Ayarlar");
+        info.setHeaderText("Uygulama Ayarları");
+        info.setContentText("Tema (Açık / Koyu mod) ve çalışma alanı tercihleri sonraki sürümde eklenecektir.");
+        UiHelper.styleDialog(info);
+        info.showAndWait();
     }
 
     private void syncEmptyState() {
@@ -191,9 +208,7 @@ public class DashboardView extends BorderPane {
     private void handleActivitySelect(ActivityBar.Item item) {
         switch (item) {
             case EXPLORER -> toggleExplorer();
-            case INSPECTOR -> toggleInspector();
             case DRAWER -> toggleBottomDrawer();
-            case MANAGEMENT -> ProfileAdminDialog.show(currentUser, adminService, onLogout);
         }
     }
 
@@ -215,7 +230,7 @@ public class DashboardView extends BorderPane {
 
     private void toggleInspector() {
         boolean open = detailPane.toggleInspector();
-        activityBar.setInspectorOpen(open);
+        rightToolBar.setInspectorOpen(open);
     }
 
     private void toggleBottomDrawer() {
