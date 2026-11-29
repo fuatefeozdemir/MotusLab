@@ -7,7 +7,6 @@ import com.motuslab.exception.AuthorizationException;
 import com.motuslab.exception.NotFoundException;
 import com.motuslab.exception.ValidationException;
 import com.motuslab.model.Experiment;
-import com.motuslab.model.ExperimentParameter;
 import com.motuslab.model.RunMetric;
 import com.motuslab.model.RunParameterSnapshot;
 import com.motuslab.model.RunSample;
@@ -63,16 +62,14 @@ public class SimulationRunService {
         Experiment experiment = experimentDao.findById(experimentId)
                 .orElseThrow(() -> new NotFoundException("Deney bulunamadı."));
 
-        List<ExperimentParameter> params = experimentDao.findParametersByExperimentId(experimentId);
-        Map<String, Double> paramMap = new LinkedHashMap<>();
-        for (ExperimentParameter p : params) {
-            paramMap.put(p.getParameterCode(), p.getValue());
-        }
-
         int runId = simulationRunDao.createRunRecord(experimentId, currentUser.getId());
 
         try {
             simulationRunDao.markRunning(runId);
+            Map<String, Double> paramMap = new LinkedHashMap<>();
+            for (RunParameterSnapshot snapshot : simulationRunDao.findSnapshotsByRunId(runId)) {
+                paramMap.put(snapshot.getParameterCode(), snapshot.getValue());
+            }
 
             SimulationResult result = simulationEngine.execute(experiment.getSimulationTypeCode(), paramMap);
 

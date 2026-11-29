@@ -64,6 +64,7 @@ public class ExperimentDetailPane extends BorderPane {
     private final Label feedbackLabel = new Label();
     private final Label unsavedLabel = new Label("● Kaydedilmemiş değişiklikler");
     private final Map<Integer, TextField> parameterInputs = new LinkedHashMap<>();
+    private final Map<Integer, String> savedParameterTexts = new LinkedHashMap<>();
 
     private final ToggleGroup modeGroup = new ToggleGroup();
     private final ToggleButton chartsModeBtn = new ToggleButton("Grafikler", UiHelper.icon(Feather.TRENDING_UP, 13));
@@ -149,13 +150,15 @@ public class ExperimentDetailPane extends BorderPane {
     public void renderEmpty() {
         runResultPane.getChildren().clear();
         parameterInputs.clear();
+        savedParameterTexts.clear();
         clearFeedback();
         setUnsavedVisible(false);
         setCenter(null);
+        splitPane = null;
+        inspectorPane = null;
     }
 
     public void renderExperiment(Experiment experiment, String permission, List<ExperimentParameter> params) {
-        runResultPane.getChildren().clear();
         parameterInputs.clear();
         clearFeedback();
         setUnsavedVisible(false);
@@ -254,6 +257,7 @@ public class ExperimentDetailPane extends BorderPane {
 
         // --- Sağ Inspector (Sadece Parametreler) ---
         inspectorPane = buildParamsInspector(params, canEdit);
+        markParametersSaved();
 
         splitPane = new SplitPane();
         splitPane.getStyleClass().add("ml-workbench-split");
@@ -294,7 +298,28 @@ public class ExperimentDetailPane extends BorderPane {
     }
 
     public void markParametersSaved() {
+        savedParameterTexts.clear();
+        parameterInputs.forEach((id, input) -> savedParameterTexts.put(id, input.getText()));
         setUnsavedVisible(false);
+    }
+
+    public Map<Integer, String> getParameterDraft() {
+        Map<Integer, String> draft = new LinkedHashMap<>();
+        parameterInputs.forEach((id, input) -> {
+            if (input.isEditable() && !input.getText().equals(savedParameterTexts.get(id))) {
+                draft.put(id, input.getText());
+            }
+        });
+        return draft;
+    }
+
+    public void restoreParameterDraft(Map<Integer, String> draft) {
+        draft.forEach((id, text) -> {
+            TextField input = parameterInputs.get(id);
+            if (input != null && input.isEditable()) {
+                input.setText(text);
+            }
+        });
     }
 
     private void setUnsavedVisible(boolean visible) {
@@ -471,7 +496,9 @@ public class ExperimentDetailPane extends BorderPane {
             runSelector.getSelectionModel().select(target);
         } else {
             runSelector.getSelectionModel().clearSelection();
+            runSelector.setValue(null);
         }
+        runSelector.setDisable(runs.isEmpty());
         updatingRunSelector = false;
         actions.onSelectRun().accept(target);
     }

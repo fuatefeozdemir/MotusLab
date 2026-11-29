@@ -40,6 +40,7 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.StackPane;
 import org.kordamp.ikonli.feather.Feather;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -78,7 +79,9 @@ public class DashboardView extends BorderPane {
     private double lastDrawerDivider = 0.72;
 
     private List<Experiment> cachedExperiments = List.of();
+    private final Map<Integer, Map<Integer, String>> parameterDrafts = new HashMap<>();
     private Experiment selectedExperiment;
+    private boolean workspaceLoaded;
 
     public DashboardView(
             User currentUser,
@@ -258,11 +261,12 @@ public class DashboardView extends BorderPane {
                 && detailTab != null
                 && workspaceTabs.getTabs().contains(detailTab);
 
-        if (alreadySelected) {
+        if (alreadySelected && workspaceLoaded) {
             workspaceTabs.getSelectionModel().select(detailTab);
             return;
         }
 
+        rememberParameterDraft();
         this.selectedExperiment = experiment;
         renderSelectedExperiment();
 
@@ -273,28 +277,38 @@ public class DashboardView extends BorderPane {
             detailTab = new Tab(experiment.getTitle(), detailPane);
             detailTab.setGraphic(UiHelper.icon(Feather.SLIDERS, 13));
             detailTab.setClosable(true);
-            detailTab.setOnClosed(e -> {
-                playbackPane.stop();
-                detailTab = null;
-                selectedExperiment = null;
-                bottomDrawer.clear();
-                playbackPane.load(null, null, List.of());
-            });
+            detailTab.setOnClosed(e -> closeExperimentWorkspace());
             workspaceTabs.getTabs().add(detailTab);
             workspaceTabs.getSelectionModel().select(detailTab);
         }
-        statusBar.setContext(experiment.getSimulationTypeCode(), experiment.getTitle());
+    }
+
+    private void rememberParameterDraft() {
+        if (selectedExperiment != null) {
+            Map<Integer, String> draft = detailPane.getParameterDraft();
+            if (!draft.isEmpty()) {
+                parameterDrafts.put(selectedExperiment.getId(), draft);
+            }
+        }
+    }
+
+    private void closeExperimentWorkspace() {
+        rememberParameterDraft();
+        detailTab = null;
+        selectedExperiment = null;
+        workspaceLoaded = false;
+        detailPane.setRuns(List.of(), null);
+        detailPane.renderEmpty();
     }
 
     private void handleRunSelected(SimulationRun run) {
-        if (selectedExperiment == null) {
-            return;
-        }
-        if (run == null) {
+        if (selectedExperiment == null || run == null) {
             runResultPane.render(selectedExperiment, null, List.of());
             bottomDrawer.clear();
-            playbackPane.load(selectedExperiment, null, List.of());
-            statusBar.setContext(selectedExperiment.getSimulationTypeCode(), selectedExperiment.getTitle());
+            playbackPane.load(null, null, List.of());
+            if (selectedExperiment != null) {
+                statusBar.setContext(selectedExperiment.getSimulationTypeCode(), selectedExperiment.getTitle());
+            }
             return;
         }
 
@@ -327,10 +341,8 @@ public class DashboardView extends BorderPane {
     }
 
     private void renderSelectedExperiment() {
-        if (selectedExperiment == null) {
-            detailPane.renderEmpty();
-            return;
-        }
+        workspaceLoaded = false;
+        detailPane.setRuns(List.of(), null);
 
         String permission;
         try {
@@ -339,14 +351,25 @@ public class DashboardView extends BorderPane {
             permission = "VIEW";
         }
 
+        int experimentId = selectedExperiment.getId();
+        List<ExperimentParameter> params;
         try {
-            List<ExperimentParameter> params = experimentService.getExperimentParameters(selectedExperiment.getId());
-            detailPane.renderExperiment(selectedExperiment, permission, params);
-            loadRuns(selectedExperiment.getId(), null);
+            params = experimentService.getExperimentParameters(experimentId);
         } catch (MotusLabException ex) {
             detailPane.renderExperiment(selectedExperiment, permission, List.of());
             detailPane.showFeedback(ex.getMessage(), true);
+            return;
         }
+
+        detailPane.renderExperiment(selectedExperiment, permission, params);
+        if (!params.isEmpty() && !selectedExperiment.isArchived()
+                && ("OWNER".equals(permission) || "EDIT".equals(permission))) {
+            Map<Integer, String> draft = parameterDrafts.remove(experimentId);
+            if (draft != null) {
+                detailPane.restoreParameterDraft(draft);
+            }
+        }
+        workspaceLoaded = loadRuns(experimentId, null);
     }
 
     private void refreshExperiments() {
@@ -366,12 +389,15 @@ public class DashboardView extends BorderPane {
         });
     }
 
-    private void loadRuns(int experimentId, Integer selectRunId) {
+    private boolean loadRuns(int experimentId, Integer selectRunId) {
         try {
             List<SimulationRun> runs = simulationRunService.getRunsByExperiment(experimentId);
             detailPane.setRuns(runs, selectRunId);
+            return true;
         } catch (MotusLabException ex) {
+            detailPane.setRuns(List.of(), null);
             detailPane.showFeedback(ex.getMessage(), true);
+            return false;
         }
     }
 
@@ -461,12 +487,15 @@ public class DashboardView extends BorderPane {
                         .filter(e -> e.getId() == expId)
                         .findFirst()
                         .ifPresent(updated -> {
+                            rememberParameterDraft();
                             selectedExperiment = updated;
                             if (detailTab != null) {
                                 detailTab.setText(updated.getTitle());
                             }
                             renderSelectedExperiment();
-                            detailPane.showFeedback("Deney bilgileri güncellendi.", false);
+                            if (workspaceLoaded) {
+                                detailPane.showFeedback("Deney bilgileri güncellendi.", false);
+                            }
                         });
             }
         }
@@ -491,9 +520,12 @@ public class DashboardView extends BorderPane {
                         .filter(e -> e.getId() == expId)
                         .findFirst()
                         .ifPresent(updated -> {
+                            rememberParameterDraft();
                             selectedExperiment = updated;
                             renderSelectedExperiment();
-                            detailPane.showFeedback(archive ? "Deney arşivlendi." : "Deney arşivden çıkarıldı.", false);
+                            if (workspaceLoaded) {
+                                detailPane.showFeedback(archive ? "Deney arşivlendi." : "Deney arşivden çıkarıldı.", false);
+                            }
                         });
             }
         } catch (MotusLabException ex) {
@@ -515,14 +547,10 @@ public class DashboardView extends BorderPane {
                 int expId = target.getId();
                 experimentService.deleteExperiment(expId);
                 if (selectedExperiment != null && selectedExperiment.getId() == expId) {
-                    selectedExperiment = null;
-                    bottomDrawer.clear();
-                    playbackPane.load(null, null, List.of());
-                    if (detailTab != null) {
-                        workspaceTabs.getTabs().remove(detailTab);
-                        detailTab = null;
-                    }
+                    workspaceTabs.getTabs().remove(detailTab);
+                    closeExperimentWorkspace();
                 }
+                parameterDrafts.remove(expId);
                 refreshExperiments();
             } catch (MotusLabException ex) {
                 UiHelper.showError("Deney silinemedi", ex.getMessage());
@@ -565,9 +593,7 @@ public class DashboardView extends BorderPane {
             Tab active = workspaceTabs.getSelectionModel().getSelectedItem();
             if (active != null && active.isClosable()) {
                 workspaceTabs.getTabs().remove(active);
-                if (active.getOnClosed() != null) {
-                    active.getOnClosed().handle(null);
-                }
+                closeExperimentWorkspace();
             }
             e.consume();
         }
@@ -576,7 +602,9 @@ public class DashboardView extends BorderPane {
     private void openDefaultComparison() {
         if (!cachedExperiments.isEmpty()) {
             openExperimentWorkspace(cachedExperiments.getFirst());
-            detailPane.showComparisonMode();
+            if (workspaceLoaded) {
+                detailPane.showComparisonMode();
+            }
         }
     }
 }

@@ -107,24 +107,25 @@ public class ComparisonView extends ScrollPane {
     }
 
     public void setExperiments(List<Experiment> experiments, Experiment preselect) {
-        experimentBox.setItems(FXCollections.observableArrayList(experiments));
+        Experiment target = null;
         if (preselect != null) {
-            experiments.stream()
+            target = experiments.stream()
                     .filter(e -> e.getId() == preselect.getId())
                     .findFirst()
-                    .ifPresent(e -> experimentBox.getSelectionModel().select(e));
+                    .orElse(null);
         } else if (!experiments.isEmpty()) {
-            experimentBox.getSelectionModel().selectFirst();
-        } else {
-            runABox.getItems().clear();
-            runBBox.getItems().clear();
-            resultBox.getChildren().clear();
+            target = experiments.getFirst();
         }
+
+        experimentBox.setItems(FXCollections.observableArrayList(experiments));
+        experimentBox.setValue(target);
     }
 
     private void loadRunsForExperiment(Experiment exp) {
         UiHelper.clearFeedback(feedbackLabel);
         resultBox.getChildren().clear();
+        runABox.setValue(null);
+        runBBox.setValue(null);
         runABox.getItems().clear();
         runBBox.getItems().clear();
         if (exp == null) {
