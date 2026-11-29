@@ -328,7 +328,7 @@ public class ExperimentDetailPane extends BorderPane {
                 slider.valueProperty().addListener((obs, oldV, newV) -> {
                     if (!syncing[0]) {
                         syncing[0] = true;
-                        valueField.setText(String.format(Locale.US, "%.2f", newV.doubleValue()));
+                        valueField.setText(formatSliderValue(newV.doubleValue(), min, max));
                         if (canEdit) setUnsavedVisible(true);
                         syncing[0] = false;
                     }
@@ -446,6 +446,15 @@ public class ExperimentDetailPane extends BorderPane {
 
     public void clearFeedback() {
         UiHelper.clearFeedback(feedbackLabel);
+    }
+
+    private static String formatSliderValue(double value, double min, double max) {
+        boolean highPrecision = (min > 0 && min < 0.01) || (max - min) <= 10.0;
+        String formatted = String.format(Locale.US, highPrecision ? "%.4f" : "%.2f", value);
+        if (formatted.contains(".")) {
+            formatted = formatted.replaceAll("0+$", "").replaceAll("\\.$", "");
+        }
+        return formatted.equals("-0") ? "0" : formatted;
     }
 
     private String formatRange(Double min, Double max) {
