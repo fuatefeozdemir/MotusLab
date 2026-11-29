@@ -3,8 +3,10 @@ package com.motuslab.ui.view;
 import com.motuslab.model.Experiment;
 import com.motuslab.model.User;
 import com.motuslab.ui.UiHelper;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
+import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.HBox;
@@ -61,7 +63,7 @@ public class OverviewView extends ScrollPane {
 
         Button compareBtn = new Button("Karşılaştırma", UiHelper.icon(Feather.ARROW_RIGHT, 14));
         compareBtn.getStyleClass().add("ml-btn-secondary");
-        compareBtn.setContentDisplay(javafx.scene.control.ContentDisplay.RIGHT);
+        compareBtn.setContentDisplay(ContentDisplay.RIGHT);
         compareBtn.setGraphicTextGap(6);
         compareBtn.setOnAction(e -> onOpenComparison.run());
 
@@ -113,7 +115,7 @@ public class OverviewView extends ScrollPane {
             Label empty = new Label("Henüz kayıtlı bir deney yok. Sağ üstten yeni bir deney oluşturabilirsiniz.");
             empty.getStyleClass().add("ml-text-muted");
             HBox emptyRow = new HBox(empty);
-            emptyRow.setStyle("-fx-padding: 18;");
+            emptyRow.setPadding(new Insets(18));
             recentListBox.getChildren().add(emptyRow);
             return;
         }

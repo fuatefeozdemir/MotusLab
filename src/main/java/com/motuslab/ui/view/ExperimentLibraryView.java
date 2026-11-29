@@ -119,7 +119,7 @@ public class ExperimentLibraryView extends ScrollPane {
 
     private void renderCards() {
         cardsPane.getChildren().clear();
-        String query = searchField.getText() == null ? "" : searchField.getText().trim().toLowerCase(Locale.ROOT);
+        String query = searchField.getText() == null ? "" : searchField.getText().trim().toLowerCase(TR);
         String ownership = ownershipFilterBox.getValue();
         String simType = typeFilterBox.getValue();
 
@@ -130,9 +130,9 @@ public class ExperimentLibraryView extends ScrollPane {
                     if ("Paylaşılan".equals(ownership) && exp.getOwnerId() == currentUser.getId()) return false;
                     if (simType != null && !"Tüm Türler".equals(simType) && !simType.equals(exp.getSimulationTypeName())) return false;
                     if (!query.isEmpty()) {
-                        String t = exp.getTitle() != null ? exp.getTitle().toLowerCase(Locale.ROOT) : "";
-                        String d = exp.getDescription() != null ? exp.getDescription().toLowerCase(Locale.ROOT) : "";
-                        String o = exp.getOwnerUsername() != null ? exp.getOwnerUsername().toLowerCase(Locale.ROOT) : "";
+                        String t = exp.getTitle() != null ? exp.getTitle().toLowerCase(TR) : "";
+                        String d = exp.getDescription() != null ? exp.getDescription().toLowerCase(TR) : "";
+                        String o = exp.getOwnerUsername() != null ? exp.getOwnerUsername().toLowerCase(TR) : "";
                         return t.contains(query) || d.contains(query) || o.contains(query);
                     }
                     return true;
@@ -151,11 +151,11 @@ public class ExperimentLibraryView extends ScrollPane {
         }
 
         for (Experiment exp : filtered) {
-            cardsPane.getChildren().add(buildExperimentCard(exp, currentUser, onOpenExperiment));
+            cardsPane.getChildren().add(buildExperimentCard(exp, onOpenExperiment));
         }
     }
 
-    public static VBox buildExperimentCard(Experiment exp, User currentUser, Consumer<Experiment> onOpen) {
+    public static VBox buildExperimentCard(Experiment exp, Consumer<Experiment> onOpen) {
         Label typeLbl = new Label(exp.getSimulationTypeName().toUpperCase(TR));
         typeLbl.getStyleClass().add("ml-card-meta-label");
 
