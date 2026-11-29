@@ -27,9 +27,9 @@ Bu doküman, **MotusLab – Deney ve Simülasyon Verisi Yönetim Sistemi** proje
 | **Programlama Dili** | Java 25 | Ders zorunluluğu, güçlü tip güvenliği, `record` desteği ve çapraz platform çalışma. |
 | **Masaüstü Arayüzü** | JavaFX 25 (Programatik UI) | FXML/Scene Builder karmaşıklığı olmadan bileşen ve diyalogların doğrudan tip güvenli Java koduyla modüler yönetimi. |
 | **Arayüz Tasarımı** | AtlantaFX + Ikonli (Feather) + Özel CSS (`motuslab.css`) | Özel marka renk paleti, kontrollü Neo-Glass yüzeyler, `Inter`/`JetBrains Mono` tipografi ve çizgisel vektör ikonlarla tutarlı tasarım sistemi. |
-| **Veritabanı** | PostgreSQL (Yerel) | Ders zorunluluğu, güçlü kısıt, stored function ve trigger desteği. |
-| **Veritabanı Erişimi** | Saf JDBC | SQL, Stored Function, Trigger ve transaction yönetiminde tam kontrol. |
-| **Parola Güvenliği** | jBCrypt (BCrypt) | Otomatik tuzlama (salt) ile güvenli parola saklama. |
+| **Veritabanı** | PostgreSQL (Yerel) | Ders zorunluluğu, güçlü kısıt, view, stored function ve trigger desteği. |
+| **Veritabanı Erişimi** | Saf JDBC | SQL, View, Stored Function, Trigger ve transaction yönetiminde tam kontrol. |
+| **Parola Güvenliği** | jBCrypt (BCrypt) | Otomatik tuzlama (salt) ile güvenli parola saklama ve doğrulama. |
 | **Test Altyapısı** | JUnit 5 (`junit-jupiter`) | Fizik motoru hesaplamalarının ve validasyon kurallarının otomatik birim testleri. |
 | **Bağımlılık Yönetimi** | Maven (`pom.xml`) | Kütüphane, derleme ve test süreçlerinin standart yönetimi. |
 
@@ -47,9 +47,9 @@ Bu doküman, **MotusLab – Deney ve Simülasyon Verisi Yönetim Sistemi** proje
 - Çok adımlı yazma/silme işlemleri (deney oluşturma, parametre güncelleme, deney silme) `conn.setAutoCommit(false)` ile transaction içinde yürütülür; hata durumunda `rollback` yapılır.
 - Veritabanı bağlantı bilgileri kaynak kodda tutulmaz; `src/main/resources/config.properties` dosyasından okunur. Bu dosya `.gitignore` içinde yer alır; repoda şifresiz `src/main/resources/config.properties.example` şablonu paylaşılır.
 
-### 2.3. Parola, Oturum ve Hata Yönetimi
-- **Parola Güvenliği:** Parolalar açık metin olarak saklanmaz; `AuthService` içinde BCrypt ile hash'lenir ve doğrulanır. Pasif (`is_active = false`) kullanıcılar doğru parola girse bile giriş yapamaz.
-- **Oturum Yönetimi:** Aktif kullanıcı bilgisi `service.SessionManager` üzerinden tutulur; yetki gerektiren tüm servis metotları oturum kontrolü yapar.
+### 2.3. Parola, Oturum, Erişim Kontrolü ve Hata Yönetimi
+- **Parola Güvenliği:** Parolalar açık metin olarak saklanmaz; `AuthService` ve `AdminService` içinde BCrypt ile hash'lenir ve doğrulanır. Pasif (`is_active = false`) kullanıcılar doğru parola girse bile giriş yapamaz. Kullanıcılar mevcut şifrelerini doğrulayarak kendi şifrelerini güncelleyebilir.
+- **Oturum ve Erişim Kontrolü:** Aktif kullanıcı bilgisi `service.SessionManager` üzerinden tutulur. Yalnızca yazma değil, `SimulationRunService` içindeki tüm okuma metotları (`getRunsByExperiment`, `getSamplesByRun`, `getMetricsByRun`, `getSnapshotsByRun`, `getStatusHistoryByRun`) da kullanıcının ilgili deneye erişim yetkisini (`ADMIN`, sahip veya üye) servis katmanında doğrular.
 - **Özel İstisna Hiyerarşisi (`exception/`):** Tüm uygulama hataları `MotusLabException` temel sınıfından türer:
     - `DataAccessException` (JDBC/SQL hataları)
     - `ValidationException` (geçersiz girdi veya iş kuralı ihlali)
@@ -73,7 +73,8 @@ Sistemde iki temel rol bulunur: `ADMIN` ve `RESEARCHER`. Sisteme kayıt olan ilk
 | **Deney arşivleme / arşivden çıkarma** | Evet | Evet | Hayır | Hayır | Hayır |
 | **Deney silme** | Evet | Evet | Hayır | Hayır | Hayır |
 | **Paylaşım yönetimi** | Evet | Evet | Hayır | Hayır | Hayır |
-| **Kullanıcı yönetimi (rol & aktif/pasif)** | Evet | Hayır | Hayır | Hayır | Hayır |
+| **Kendi profilini ve şifresini güncelleme** | Evet | Evet | Evet | Evet | Evet |
+| **Kullanıcı yönetimi ve sistem istatistikleri** | Evet | Hayır | Hayır | Hayır | Hayır |
 
 - **Yönetim Güvenlik Kuralları (`AdminService`):** Yönetici kendi hesabını pasife alamaz ve kendi `ADMIN` rolünü düşüremez. Bu kural hem arayüzde (`ProfileAdminView`) hem de servis katmanında zorunlu tutulur.
 
@@ -87,7 +88,7 @@ Dersin "en az 3 ilişkili varlıkta tam CRUD" gereksinimi aşağıdaki varlıkla
 
 | Varlık | Ekleme / Listeleme / Güncelleme | Silme / Pasifleştirme Politikası |
 | :--- | :--- | :--- |
-| **Kullanıcılar (`users`)** | Kayıt ekranı (`AuthView`) ve Profil/Yönetim ekranı (`ProfileAdminView`) üzerinden rol ve durum yönetimi | Hesap pasifleştirme / aktifleştirme (`is_active`). |
+| **Kullanıcılar (`users`)** | Kayıt ekranı (`AuthView`), kendi ad soyad/şifre güncelleme ve `ADMIN` rolü için rol/durum yönetimi (`ProfileAdminView`) | Hesap pasifleştirme / aktifleştirme (`is_active`). |
 | **Deneyler (`experiments`)** | Oluşturma, arama/filtreleme, başlık/açıklama ve parametre düzenleme | Hem **arşivleme / arşivden çıkarma** (`is_archived`) hem de deney sahibi/admin tarafından transaction içinde **fiziksel silme** desteklenir. Arşivli deneyler salt okunurdur ve yeni çalıştırma başlatılamaz. |
 | **Deney Üyeleri (`experiment_members`)** | Paylaşım penceresinden üye ekleme ve yetki güncelleme | Doğrudan **fiziksel `DELETE`**. |
 | **Çalıştırmalar (`simulation_runs`)** | Simülasyon çalıştırma, deney bazlı sıralı `run_number`, ad (`name`) ve not (`notes`) düzenleme | Tekil çalıştırma **fiziksel `DELETE`** (bağlı snapshot, örnek, metrik ve durum geçmişi `ON DELETE CASCADE` ile temizlenir). |
@@ -117,6 +118,8 @@ Dersin "en az 3 ilişkili varlıkta tam CRUD" gereksinimi aşağıdaki varlıkla
 | `run_metrics` | Çalıştırmanın özet metrikleri | `RunMetric` | `SimulationRunDao` |
 | `run_status_history` | Çalıştırma durum geçişlerinin denetim geçmişi | `RunStatusHistory` | `SimulationRunDao` (Trigger yazar) |
 
+*Ek okuma/analitik projeksiyonlar:* `vw_experiment_summary` (`ExperimentDao`), simülasyon türü bazlı `GROUP BY` istatistikleri (`SimulationTypeStat` — `UserDao`).
+
 ### 4.2. Deney Parametreleri ve Çalıştırma Parametreleri Ayrımı
 - `experiment_parameters`: Deneyin güncel parametreleridir; kullanıcı tarafından düzenlenebilir.
 - `run_parameter_snapshots`: Çalıştırma başladığı anda `sp_create_run_record` tarafından alınan değişmez kopyadır. Deney parametreleri sonradan değiştirilse bile geçmiş çalıştırmaların parametreleri korunur.
@@ -126,9 +129,11 @@ Standart durumlar: `CREATED`, `RUNNING`, `COMPLETED`, `FAILED`.
 - **İzin verilen geçişler:** `CREATED` $\rightarrow$ `RUNNING` $\rightarrow$ `COMPLETED` veya `FAILED` (veya başlatma hatasında `CREATED` $\rightarrow$ `FAILED`).
 - `COMPLETED` veya `FAILED` durumundaki kayıtların durumu değiştirilemez; yeniden çalıştırma her zaman yeni bir kayıt ve yeni bir `run_number` üretir.
 
-### 4.4. Stored Function ve Trigger Davranışları
+### 4.4. Stored Function, Trigger ve View Davranışları
 - **Stored Function (`sp_create_run_record`):** Tek bir veritabanı çağrısında; kullanıcının aktif olduğunu, deneyin varlığını (`FOR UPDATE` satır kilidiyle), arşivli olmadığını ve çalıştırma yetkisini doğrular; deney bazında sıralı `run_number` ($\text{COALESCE}(\max(\text{run\_number}), 0) + 1$) hesaplayarak `CREATED` durumunda yeni `simulation_runs` kaydı oluşturur; `experiment_parameters` değerlerini `run_parameter_snapshots` tablosuna kopyalar ve `run_id` döndürür.
-- **Trigger (`trg_simulation_run_status` / `fn_track_simulation_run_status`):** `simulation_runs` üzerindeki `INSERT` ve `UPDATE OF status` işlemlerini denetler; geçersiz durum geçişlerini reddeder ve geçerli geçişleri `run_status_history` tablosuna kaydeder.
+- **Trigger — Durum Takibi (`trg_simulation_run_status` / `fn_track_simulation_run_status`):** `simulation_runs` üzerindeki `INSERT` ve `UPDATE OF status` işlemlerini denetler; geçersiz durum geçişlerini reddeder ve geçerli geçişleri `run_status_history` tablosuna kaydeder.
+- **Trigger — Otomatik Zaman Damgası (`trg_users_updated_at`, `trg_experiments_updated_at` / `fn_set_updated_at`):** `users` ve `experiments` tablolarındaki her `UPDATE` öncesinde `updated_at` alanını `CURRENT_TIMESTAMP` olarak otomatik günceller.
+- **View (`vw_experiment_summary`):** Deney kayıtlarını sahip kullanıcı adı, simülasyon türü bilgileri ve `LATERAL` alt sorguyla hesaplanan `run_count` / `last_run_number` alanlarıyla tek görünümde birleştirir; `ExperimentDao` okuma sorguları bu view üzerinden çalışır.
 
 ### 4.5. Veri Bütünlüğü Kısıtları
 Veritabanı seviyesinde (`UNIQUE`, `CHECK`, `FOREIGN KEY`) şu kurallar güvence altına alınır:
@@ -155,15 +160,15 @@ Tüm modeller `PhysicsModel` arayüzünü uygular ve `SimulationEngine` üzerind
 
 ### 5.2. Hareket Modelleri ve Standart Metrik Kodları
 1. **Düzgün Doğrusal Hareket (`UNIFORM_MOTION` — `UniformMotionModel`):**
-    - Parametreler: `initial_position`, `velocity`, `duration`, `time_step`
-    - Metrikler: `total_time`, `final_position`, `displacement`, `max_speed`
+- Parametreler: `initial_position`, `velocity`, `duration`, `time_step`
+- Metrikler: `total_time`, `final_position`, `displacement`, `max_speed`
 2. **Sabit İvmeli Hareket (`CONSTANT_ACCEL` — `ConstantAccelerationModel`):**
-    - Parametreler: `initial_position`, `initial_velocity`, `acceleration`, `duration`, `time_step`
-    - Metrikler: `total_time`, `final_position`, `displacement`, `final_velocity`, `max_speed`
+- Parametreler: `initial_position`, `initial_velocity`, `acceleration`, `duration`, `time_step`
+- Metrikler: `total_time`, `final_position`, `displacement`, `final_velocity`, `max_speed`
 3. **2B Eğik Atış (`PROJECTILE_2D` — `Projectile2DModel`):**
-    - Hava direnci yoktur; başlangıç yüksekliği $y_0 \ge 0$ değerinden cisim yere ulaşana kadar ($y = 0$) sürer. Uçuş süresi $y_0 + v_{y0} t - \frac{1}{2} g t^2 = 0$ denkleminin pozitif köküyle hesaplanır.
-    - Parametreler: `initial_height`, `initial_speed`, `launch_angle`, `gravity`, `time_step`
-    - Metrikler: `flight_time`, `range`, `max_height`, `impact_speed`, `max_speed`
+- Hava direnci yoktur; başlangıç yüksekliği $y_0 \ge 0$ değerinden cisim yere ulaşana kadar ($y = 0$) sürer. Uçuş süresi $y_0 + v_{y0} t - \frac{1}{2} g t^2 = 0$ denkleminin pozitif köküyle hesaplanır.
+- Parametreler: `initial_height`, `initial_speed`, `launch_angle`, `gravity`, `time_step`
+- Metrikler: `flight_time`, `range`, `max_height`, `impact_speed`, `max_speed`
 
 ### 5.3. Karşılaştırma ve Dışa Aktarma Kuralları
 - **Karşılaştırma (`ComparisonView`):** Aynı deneye ait `COMPLETED` durumundaki iki çalıştırmanın zaman serileri aynı grafikte üst üste çizilir, özet metrikleri ve farkları (`B - A`) yan yana karşılaştırılır.
@@ -186,8 +191,8 @@ Tüm modeller `PhysicsModel` arayüzünü uygular ve `SimulationEngine` üzerind
 | `view/OverviewView` | Hoş geldin başlığı, özet KPI kartları (toplam/aktif/paylaşılan/arşivlenen deney) ve aktif deneylere hızlı erişim kartları |
 | `view/ExperimentLibraryView` | Kart tabanlı deney kütüphanesi; arama, sahiplik ve simülasyon türü filtreleriyle hem `Deneylerim` hem de `Arşiv` sekmeleri için ortak kullanılır |
 | `view/ComparisonView` | Tam ekran çalıştırma karşılaştırma görünümü: deney ve iki çalıştırma seçimi, üst üste `LineChart` grafikleri ve metrik fark tablosu |
-| `view/ProfileAdminView` | Tüm kullanıcılar için hesap bilgileri kartı; `ADMIN` rolü için ek olarak tam ekran kullanıcı yönetimi tablosu (rol ve aktif/pasif durumu) |
-| `RunResultPane` | Seçili çalıştırmanın KPI metrik kartları, `LineChart` grafikleri, parametre snapshot'ı, durum geçmişi, ad/not düzenleme, silme ve CSV dışa aktarma |
+| `view/ProfileAdminView` | Tüm kullanıcılar için hesap bilgileri, ad soyad güncelleme ve BCrypt doğrulamalı şifre değiştirme; `ADMIN` rolü için ek olarak simülasyon türü bazlı sistem istatistikleri (`GROUP BY`) ve kullanıcı yönetimi tablosu |
+| `RunResultPane` | Seçili çalıştırmanın KPI metrik kartları, `LineChart` grafikleri, parametre snapshot'ı, durum geçmişi, yetkiye göre görünen ad/not düzenleme ve silme kontrolleri ile CSV dışa aktarma |
 | `NewExperimentDialog` | Yeni deney oluşturma (başlık, simülasyon türü ve açıklama) |
 | `EditExperimentDialog` | Deney başlığı ve açıklamasını güncelleme |
 | `ShareExperimentDialog` | Deney üyelerini listeleme, ekleme, yetki değiştirme ve kaldırma |
@@ -245,6 +250,7 @@ MotusLab/
 │   │   │   │   ├── RunStatusHistory.java
 │   │   │   │   ├── SimulationRun.java
 │   │   │   │   ├── SimulationType.java
+│   │   │   │   ├── SimulationTypeStat.java
 │   │   │   │   └── User.java
 │   │   │   ├── service/
 │   │   │   │   ├── AdminService.java
@@ -301,4 +307,6 @@ MotusLab/
 │       └── java/com/motuslab/simulation/
 │           └── SimulationEngineTest.java
 ├── .gitignore
-└── pom.xml
+├── pom.xml
+└── README.md
+```

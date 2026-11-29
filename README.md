@@ -12,10 +12,10 @@
 
 ## Temel Özellikler
 
-- **Kullanıcı, Rol ve Paylaşım Yönetimi:** Sistemde `ADMIN` ve `RESEARCHER` rolleri bulunur; ilk kayıt olan kullanıcı otomatik olarak `ADMIN` atanır. Deneyler diğer kullanıcılarla hiyerarşik yetkilerle (`EDIT`, `RUN`, `VIEW`) paylaşılabilir. Parolalar BCrypt ile tuzlanarak saklanır.
+- **Kullanıcı, Rol, Profil ve Paylaşım Yönetimi:** Sistemde `ADMIN` ve `RESEARCHER` rolleri bulunur; ilk kayıt olan kullanıcı otomatik olarak `ADMIN` atanır. Kullanıcılar profil ve şifrelerini BCrypt doğrulamasıyla güncelleyebilir; deneyler diğer kullanıcılarla hiyerarşik yetkilerle (`EDIT`, `RUN`, `VIEW`) paylaşılabilir ve tüm okuma/yazma işlemleri servis katmanında yetkilendirilir.
 - **Deney ve Çalıştırma Yaşam Döngüsü:** Her deney için parametreler düzenlenebilir, deneyler arşivlenebilir veya kalıcı olarak silinebilir. Çalıştırma başlatıldığında parametrelerin değişmez kopyası (snapshot) alınır ve simülasyon arayüzü dondurmadan arka planda (`JavaFX Task`) yürütülür.
 - **Etkileşimli Grafikler ve Karşılaştırma:** Zaman serisi sonuçları yakınlaştırma, sıfırlama ve canlı koordinat okuması destekli grafiklerle sunulur. Aynı deneye ait iki tamamlanmış çalıştırma üst üste çizilerek metrik farkları (`B - A`) yan yana incelenebilir.
-- **CSV Dışa Aktarma:** Tamamlanmış çalıştırmaların özet metrikleri ve tüm zaman serisi örnekleri UTF-8 CSV formatında dışa aktarılabilir.
+- **Sistem İstatistikleri ve CSV Dışa Aktarma:** Yöneticiler simülasyon türü bazlı deney/çalıştırma ve başarı oranı istatistiklerini (`GROUP BY` / `FILTER`) canlı izleyebilir; tamamlanmış çalıştırmaların özet metrikleri ve tüm zaman serisi örnekleri UTF-8 CSV formatında dışa aktarılabilir.
 - **Özel Masaüstü Arayüzü:** 5 sekmeli tek pencereli çalışma alanı (`Genel Bakış`, `Deneyler`, `Karşılaştırma`, `Arşiv`, `Profil/Yönetim`), görev çubuğunu koruyan özel pencere başlık çubuğu (`UNDECORATED`) ve `Inter` / `JetBrains Mono` tipografisi ile tasarlanmıştır.
 
 ---
@@ -34,7 +34,7 @@ Tüm modeller `PhysicsModel` arayüzünü uygular. Yüksek örnek sayısında gr
 
 ## Veritabanı Mimarisi
 
-MotusLab veritabanı (`motuslab`), 3NF normalizasyon kurallarına uygun olarak **12 tablo**, **4 özel performans indeksi**, **1 Stored Function** ve **1 Trigger** ile PostgreSQL üzerinde tasarlanmıştır.
+MotusLab veritabanı (`motuslab`), 3NF normalizasyon kurallarına uygun olarak **12 tablo**, **1 View**, **4 özel performans indeksi**, **1 Stored Function** ve **3 Trigger** ile PostgreSQL üzerinde tasarlanmıştır.
 
 ### Tablo Grupları
 
@@ -54,12 +54,16 @@ MotusLab veritabanı (`motuslab`), 3NF normalizasyon kurallarına uygun olarak *
   - `run_metrics`: Çalıştırma sonunda hesaplanan özet metrikleri tutar.
   - `run_status_history`: Çalıştırma durum geçişlerinin denetim (audit) kaydıdır; yalnızca trigger tarafından yazılır.
 
-### Veritabanı Programlama Nesneleri
+### Veritabanı Programlama Nesneleri ve Görünümler
 
+- **View — `vw_experiment_summary`:**
+  Deneyleri kullanıcı, simülasyon türü ve `LATERAL` alt sorguyla hesaplanan çalıştırma sayılarıyla (`run_count`, `last_run_number`) tek görünümde birleştirir.
 - **Stored Function — `sp_create_run_record(p_experiment_id, p_user_id)`:**
   Tek bir atomik çağrıda kullanıcının aktif olduğunu, deneyin arşivli olmadığını (`FOR UPDATE` satır kilidiyle) ve çalıştırma yetkisini doğrular; deney içi sıradaki `run_number` değerini hesaplayarak `CREATED` durumunda yeni çalıştırma kaydı açar ve güncel parametreleri `run_parameter_snapshots` tablosuna kopyalayarak `run_id` döndürür.
 - **Trigger — `trg_simulation_run_status` (`fn_track_simulation_run_status`):**
   `simulation_runs` üzerindeki `INSERT` ve `UPDATE OF status` işlemlerini denetler. Geçersiz durum geçişlerini reddeder (`COMPLETED`/`FAILED` kayıtlar değiştirilemez; `CREATED` → `RUNNING`/`FAILED`; `RUNNING` → `COMPLETED`/`FAILED`) ve geçerli her geçişi `run_status_history` tablosuna kaydeder.
+- **Trigger — `trg_users_updated_at` & `trg_experiments_updated_at` (`fn_set_updated_at`):**
+  `users` ve `experiments` tablolarındaki her güncelleme öncesinde `updated_at` zaman damgasını otomatik yeniler.
 
 ### Veri Bütünlüğü, Silme Politikası ve İndeksler
 
@@ -77,7 +81,8 @@ MotusLab veritabanı (`motuslab`), 3NF normalizasyon kurallarına uygun olarak *
 | **Deney bilgisi ve parametre düzenleme** | Evet *(arşivli değilse)* | Evet *(arşivli değilse)* | Evet *(arşivli değilse)* | Hayır | Hayır |
 | **Simülasyon çalıştırma** | Sahip/Üye ise | Evet *(arşivli değilse)* | Evet *(arşivli değilse)* | Evet *(arşivli değilse)* | Hayır |
 | **Arşivleme / Paylaşım / Kalıcı silme** | Evet | Evet | Hayır | Hayır | Hayır |
-| **Kullanıcı yönetimi (rol & aktif/pasif)** | Evet | Hayır | Hayır | Hayır | Hayır |
+| **Kendi profilini ve şifresini güncelleme** | Evet | Evet | Evet | Evet | Evet |
+| **Kullanıcı yönetimi ve sistem istatistikleri** | Evet | Hayır | Hayır | Hayır | Hayır |
 
 ---
 
@@ -101,7 +106,7 @@ MotusLab/
 │   │   │   ├── config/      # PostgreSQL bağlantı yönetimi
 │   │   │   ├── dao/         # Saf JDBC CRUD, transaction ve stored function çağrıları
 │   │   │   ├── exception/   # Özel uygulama istisna hiyerarşisi
-│   │   │   ├── model/       # Veritabanı varlık modelleri
+│   │   │   ├── model/       # Veritabanı varlık modelleri ve istatistik kayıtları
 │   │   │   ├── service/     # İş kuralları, oturum, yetkilendirme ve CSV dışa aktarma
 │   │   │   ├── simulation/  # Fizik modelleri ve simülasyon motoru
 │   │   │   └── ui/          # JavaFX ekranları, workspace bileşenleri ve diyaloglar

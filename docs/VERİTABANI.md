@@ -2,7 +2,7 @@
 
 **Veritabanı:** PostgreSQL (`motuslab`)
 
-**Kapsam:** 12 tablo, veri bütünlüğü kısıtları, 4 özel indeks, 1 Trigger, 1 Stored Function ve idempotent başlangıç verileri (`motuslab_seed.sql`).
+**Kapsam:** 12 tablo, 1 View, veri bütünlüğü kısıtları, 4 özel indeks, 3 Trigger, 1 Stored Function ve idempotent başlangıç verileri (`motuslab_seed.sql`).
 
 ---
 
@@ -39,32 +39,42 @@
 
 ## 2. Silme ve Bütünlük Politikaları
 
-* **`ON DELETE RESTRICT`:** `roles`, `users`, `simulation_types`, `parameter_definitions` ve `experiments` tabloları bağlı kayıtları varken doğrudan silinemez.
-    * **Kullanıcılar:** Yönetici panelinden `is_active = FALSE` ile pasife alınır.
-    * **Deneyler:** Öncelikli olarak `is_archived = TRUE` ile arşivlenir (salt okunur hale gelir, yeni çalıştırma başlatılamaz). Deney sahibi veya `ADMIN` kalıcı silme istediğinde `ExperimentDao.delete()` tek bir transaction içinde sırasıyla `simulation_runs`, `experiment_members`, `experiment_parameters` ve `experiments` kayıtlarını siler.
-* **`ON DELETE CASCADE`:** `simulation_runs` tablosundan bir çalıştırma silindiğinde ona bağlı `run_parameter_snapshots`, `run_samples`, `run_metrics` ve `run_status_history` kayıtları veritabanı tarafından otomatik silinir.
-* **Parametre Türü Koruması:** `experiment_parameters` tablosundaki bileşik yabancı anahtarlar sayesinde bir deneye yalnızca kendi simülasyon türüne ait parametreler eklenebilir.
+- **`ON DELETE RESTRICT`:** `roles`, `users`, `simulation_types`, `parameter_definitions` ve `experiments` tabloları bağlı kayıtları varken doğrudan silinemez.
+    - **Kullanıcılar:** Yönetici panelinden `is_active = FALSE` ile pasife alınır.
+    - **Deneyler:** Öncelikli olarak `is_archived = TRUE` ile arşivlenir (salt okunur hale gelir, yeni çalıştırma başlatılamaz). Deney sahibi veya `ADMIN` kalıcı silme istediğinde `ExperimentDao.delete()` tek bir transaction içinde sırasıyla `simulation_runs`, `experiment_members`, `experiment_parameters` ve `experiments` kayıtlarını siler.
+- **`ON DELETE CASCADE`:** `simulation_runs` tablosundan bir çalıştırma silindiğinde ona bağlı `run_parameter_snapshots`, `run_samples`, `run_metrics` ve `run_status_history` kayıtları veritabanı tarafından otomatik silinir.
+- **Parametre Türü Koruması:** `experiment_parameters` tablosundaki bileşik yabancı anahtarlar sayesinde bir deneye yalnızca kendi simülasyon türüne ait parametreler eklenebilir.
 
 ---
 
-## 3. Veritabanı Programlama Nesneleri
+## 3. Veritabanı Programlama Nesneleri ve Görünümler
 
-### Trigger: `trg_simulation_run_status` (`fn_track_simulation_run_status`)
+### View: `vw_experiment_summary`
 
-* **Çalışma Zamanı:** `simulation_runs` tablosunda `AFTER INSERT OR UPDATE OF status`.
-* **İşlevi:**
+- **Amaç:** `experiments`, `users` ve `simulation_types` tablolarını birleştirerek her deney için `LATERAL` alt sorgu ile `run_count` ve `last_run_number` özetlerini tek görünümde sunar.
+- **Kullanım:** `ExperimentDao` içindeki listeleme (`findAccessibleByUser`) ve tekil okuma (`findById`) sorguları doğrudan bu görünümü kullanır.
+
+### Trigger 1: `trg_simulation_run_status` (`fn_track_simulation_run_status`)
+
+- **Çalışma Zamanı:** `simulation_runs` tablosunda `AFTER INSERT OR UPDATE OF status`.
+- **İşlevi:**
     1. Yeni çalıştırma eklendiğinde (`INSERT`) `run_status_history` tablosuna `NULL -> CREATED` kaydı atar.
     2. Geçersiz durum geçişlerini engeller ve işlemi geri alır (rollback):
-        * `COMPLETED` veya `FAILED` durumundaki kayıtlar değiştirilemez.
-        * `CREATED` yalnızca `RUNNING` veya `FAILED` olabilir.
-        * `RUNNING` yalnızca `COMPLETED` veya `FAILED` olabilir.
+    - `COMPLETED` veya `FAILED` durumundaki kayıtlar değiştirilemez.
+    - `CREATED` yalnızca `RUNNING` veya `FAILED` olabilir.
+    - `RUNNING` yalnızca `COMPLETED` veya `FAILED` olabilir.
     3. Geçerli her geçişi tarih/saat bilgisiyle `run_status_history` tablosuna yazar.
+
+### Trigger 2 & 3: `trg_users_updated_at` ve `trg_experiments_updated_at` (`fn_set_updated_at`)
+
+- **Çalışma Zamanı:** `users` ve `experiments` tablolarında `BEFORE UPDATE`.
+- **İşlevi:** Kayıt güncellendiğinde `NEW.updated_at := CURRENT_TIMESTAMP` atamasını otomatik yaparak zaman damgası tutarlılığını veritabanı seviyesinde garanti eder.
 
 ### Stored Function: `sp_create_run_record(p_experiment_id, p_user_id)`
 
-* **Dönüş Tipi:** `INTEGER` (oluşturulan `run_id`).
-* **Java Çağrımı:** `SELECT sp_create_run_record(?, ?)`
-* **İşlevi (tek transaction içinde):**
+- **Dönüş Tipi:** `INTEGER` (oluşturulan `run_id`).
+- **Java Çağrımı:** `SELECT sp_create_run_record(?, ?)`
+- **İşlevi (tek transaction içinde):**
     1. Kullanıcının var olduğunu ve `is_active = TRUE` olduğunu doğrular.
     2. İlgili `experiments` satırını `FOR UPDATE` ile kilitler; deneyin var olduğunu ve `is_archived = FALSE` olduğunu doğrular.
     3. Kullanıcının yetkisini kontrol eder (deney sahibi veya `experiment_members` tablosunda `RUN`/`EDIT` yetkisi).
