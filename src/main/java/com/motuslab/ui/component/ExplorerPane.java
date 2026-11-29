@@ -1,0 +1,243 @@
+package com.motuslab.ui.component;
+
+import com.motuslab.model.Experiment;
+import com.motuslab.model.User;
+import com.motuslab.ui.UiHelper;
+import javafx.geometry.Pos;
+import javafx.scene.control.Button;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Label;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
+import javafx.scene.control.TreeCell;
+import javafx.scene.control.TreeItem;
+import javafx.scene.control.TreeView;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+import org.kordamp.ikonli.feather.Feather;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+
+public class ExplorerPane extends VBox {
+
+    public record Actions(
+            Runnable onNewExperiment,
+            Runnable onRefresh,
+            Consumer<Experiment> onOpenExperiment,
+            Consumer<Experiment> onEditExperiment,
+            Consumer<Experiment> onShareExperiment,
+            BiConsumer<Experiment, Boolean> onToggleArchive,
+            Consumer<Experiment> onDeleteExperiment
+    ) {
+    }
+
+    private sealed interface TreeNode permits CategoryNode, ExperimentNode {
+    }
+
+    private record CategoryNode(String title, int count, Feather icon) implements TreeNode {
+    }
+
+    private record ExperimentNode(Experiment experiment) implements TreeNode {
+    }
+
+    private static final Locale TR = Locale.of("tr", "TR");
+
+    private final User currentUser;
+    private final Actions actions;
+
+    private final TextField searchField = new TextField();
+    private final TreeView<TreeNode> treeView = new TreeView<>();
+
+    private List<Experiment> allExperiments = List.of();
+
+    public ExplorerPane(User currentUser, Actions actions) {
+        super(8);
+        this.currentUser = currentUser;
+        this.actions = actions;
+
+        getStyleClass().add("ml-explorer-pane");
+        setMinWidth(190);
+        setPrefWidth(240);
+        setMaxWidth(380);
+
+        // --- Üst Başlık ve Hızlı Butonlar ---
+        Label kicker = new Label("EXPLORER");
+        kicker.getStyleClass().add("ml-inspector-kicker");
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+
+        Button newBtn = new Button("", UiHelper.icon(Feather.PLUS, 14));
+        newBtn.getStyleClass().add("ml-icon-btn");
+        newBtn.setFocusTraversable(false);
+        newBtn.setTooltip(new Tooltip("Yeni Deney"));
+        newBtn.setOnAction(e -> actions.onNewExperiment().run());
+
+        Button refreshBtn = new Button("", UiHelper.icon(Feather.REFRESH_CW, 13));
+        refreshBtn.getStyleClass().add("ml-icon-btn");
+        refreshBtn.setFocusTraversable(false);
+        refreshBtn.setTooltip(new Tooltip("Yenile"));
+        refreshBtn.setOnAction(e -> actions.onRefresh().run());
+
+        HBox header = new HBox(4, kicker, spacer, newBtn, refreshBtn);
+        header.setAlignment(Pos.CENTER_LEFT);
+        header.getStyleClass().add("ml-explorer-header");
+
+        // --- Arama Kutusu ---
+        searchField.setPromptText("Deney ara...");
+        searchField.getStyleClass().add("ml-explorer-search");
+        searchField.textProperty().addListener((obs, o, n) -> rebuildTree());
+
+        // --- Deney Ağacı ---
+        treeView.setShowRoot(false);
+        treeView.getStyleClass().add("ml-explorer-tree");
+        VBox.setVgrow(treeView, Priority.ALWAYS);
+
+        treeView.setCellFactory(tv -> new TreeCell<>() {
+            @Override
+            protected void updateItem(TreeNode item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setText(null);
+                    setGraphic(null);
+                    setContextMenu(null);
+                    return;
+                }
+
+                if (item instanceof CategoryNode cat) {
+                    Label lbl = new Label(cat.title());
+                    lbl.getStyleClass().add("ml-tree-category");
+
+                    Region sp = new Region();
+                    HBox.setHgrow(sp, Priority.ALWAYS);
+
+                    Label count = new Label(String.valueOf(cat.count()));
+                    count.getStyleClass().addAll("ml-mono", "ml-text-muted");
+
+                    HBox row = new HBox(6, UiHelper.icon(cat.icon(), 13), lbl, sp, count);
+                    row.setAlignment(Pos.CENTER_LEFT);
+                    setText(null);
+                    setGraphic(row);
+                    setContextMenu(null);
+                } else if (item instanceof ExperimentNode expNode) {
+                    Experiment exp = expNode.experiment();
+
+                    Label title = new Label(exp.getTitle());
+                    title.getStyleClass().add("ml-tree-exp-title");
+
+                    Region sp = new Region();
+                    HBox.setHgrow(sp, Priority.ALWAYS);
+
+                    String runText = exp.getLastRunNumber() > 0 ? "#" + exp.getLastRunNumber() : "";
+                    Label runLbl = new Label(runText);
+                    runLbl.getStyleClass().addAll("ml-mono", "ml-text-muted");
+
+                    HBox row = new HBox(6, UiHelper.icon(Feather.SLIDERS, 12), title, sp, runLbl);
+                    row.setAlignment(Pos.CENTER_LEFT);
+                    setText(null);
+                    setGraphic(row);
+                    setContextMenu(buildContextMenu(exp));
+                }
+            }
+        });
+
+        treeView.setOnMouseClicked(e -> {
+            if (e.getClickCount() == 1 && e.getButton() == javafx.scene.input.MouseButton.PRIMARY) {
+                TreeItem<TreeNode> selected = treeView.getSelectionModel().getSelectedItem();
+                if (selected != null && selected.getValue() instanceof ExperimentNode expNode) {
+                    actions.onOpenExperiment().accept(expNode.experiment());
+                }
+            }
+        });
+
+        getChildren().addAll(header, searchField, treeView);
+    }
+
+    public void setExperiments(List<Experiment> experiments) {
+        this.allExperiments = experiments != null ? experiments : List.of();
+        rebuildTree();
+    }
+
+    private void rebuildTree() {
+        String query = searchField.getText() == null ? "" : searchField.getText().trim().toLowerCase(TR);
+
+        List<Experiment> filtered = allExperiments.stream()
+                .filter(exp -> {
+                    if (query.isEmpty()) return true;
+                    String t = exp.getTitle() != null ? exp.getTitle().toLowerCase(TR) : "";
+                    String s = exp.getSimulationTypeName() != null ? exp.getSimulationTypeName().toLowerCase(TR) : "";
+                    String o = exp.getOwnerUsername() != null ? exp.getOwnerUsername().toLowerCase(TR) : "";
+                    return t.contains(query) || s.contains(query) || o.contains(query);
+                })
+                .toList();
+
+        List<Experiment> myActive = filtered.stream()
+                .filter(e -> !e.isArchived() && e.getOwnerId() == currentUser.getId())
+                .toList();
+
+        List<Experiment> shared = filtered.stream()
+                .filter(e -> !e.isArchived() && e.getOwnerId() != currentUser.getId())
+                .toList();
+
+        List<Experiment> archived = filtered.stream()
+                .filter(Experiment::isArchived)
+                .toList();
+
+        TreeItem<TreeNode> root = new TreeItem<>();
+        root.getChildren().add(buildCategory("Aktif Deneyler", Feather.LAYERS, myActive, true));
+        root.getChildren().add(buildCategory("Paylaşılanlar", Feather.USERS, shared, !shared.isEmpty()));
+        root.getChildren().add(buildCategory("Arşiv", Feather.ARCHIVE, archived, false));
+
+        treeView.setRoot(root);
+    }
+
+    private TreeItem<TreeNode> buildCategory(String title, Feather icon, List<Experiment> items, boolean expanded) {
+        TreeItem<TreeNode> catItem = new TreeItem<>(new CategoryNode(title, items.size(), icon));
+        catItem.setExpanded(expanded);
+        for (Experiment exp : items) {
+            catItem.getChildren().add(new TreeItem<>(new ExperimentNode(exp)));
+        }
+        return catItem;
+    }
+
+    private ContextMenu buildContextMenu(Experiment exp) {
+        ContextMenu menu = new ContextMenu();
+        boolean isOwnerOrAdmin = exp.getOwnerId() == currentUser.getId() || currentUser.isAdmin();
+
+        MenuItem openItem = new MenuItem("Aç", UiHelper.icon(Feather.EXTERNAL_LINK, 13));
+        openItem.setOnAction(e -> actions.onOpenExperiment().accept(exp));
+        menu.getItems().add(openItem);
+
+        if (isOwnerOrAdmin) {
+            if (!exp.isArchived()) {
+                MenuItem editItem = new MenuItem("Düzenle", UiHelper.icon(Feather.EDIT_2, 13));
+                editItem.setOnAction(e -> actions.onEditExperiment().accept(exp));
+
+                MenuItem shareItem = new MenuItem("Paylaş", UiHelper.icon(Feather.SHARE_2, 13));
+                shareItem.setOnAction(e -> actions.onShareExperiment().accept(exp));
+
+                menu.getItems().addAll(editItem, shareItem);
+            }
+
+            MenuItem archiveItem = new MenuItem(
+                    exp.isArchived() ? "Arşivden Çıkar" : "Arşivle",
+                    UiHelper.icon(Feather.ARCHIVE, 13)
+            );
+            archiveItem.setOnAction(e -> actions.onToggleArchive().accept(exp, !exp.isArchived()));
+
+            MenuItem deleteItem = new MenuItem("Sil", UiHelper.icon(Feather.TRASH_2, 13, "ml-icon-danger"));
+            deleteItem.setOnAction(e -> actions.onDeleteExperiment().accept(exp));
+
+            menu.getItems().addAll(archiveItem, new SeparatorMenuItem(), deleteItem);
+        }
+
+        return menu;
+    }
+}
