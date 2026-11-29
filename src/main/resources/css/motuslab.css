@@ -595,3 +595,101 @@
     -fx-background-radius:  6;
     -fx-padding:            2 7 2 7;
 }
+
+/* --- Workbench Kabuğu (ActivityBar, SplitPane, Sekmeler, StatusBar) --- */
+.ml-activity-bar {
+    -fx-background-color:   -ml-surface;
+    -fx-border-color:       transparent -ml-border transparent transparent;
+    -fx-border-width:       0 1 0 0;
+    -fx-min-width:          48;
+    -fx-max-width:          48;
+    -fx-padding:            8 0 8 0;
+}
+
+.ml-activity-btn {
+    -fx-background-color:   transparent;
+    -fx-background-radius:  0;
+    -fx-border-color:       transparent;
+    -fx-border-width:       0 0 0 3;
+    -fx-min-width:          48;
+    -fx-min-height:         42;
+    -fx-cursor:             hand;
+}
+
+.ml-activity-btn:hover {
+    -fx-background-color:   -ml-bg;
+}
+
+.ml-activity-btn-active {
+    -fx-background-color:   rgba(215, 16, 97, 0.06);
+    -fx-border-color:       transparent transparent transparent -ml-magenta;
+}
+
+.ml-explorer-pane {
+    -fx-background-color:   -ml-surface-elevated;
+}
+
+.ml-workbench-split {
+    -fx-background-color:   transparent;
+    -fx-padding:            0;
+}
+
+.ml-workbench-split > .split-pane-divider {
+    -fx-background-color:   -ml-border;
+    -fx-padding:            0 0.5 0 0.5;
+}
+
+.ml-workbench-tabs .tab-header-area {
+    -fx-padding:            0;
+}
+
+.ml-workbench-tabs .tab-header-area .tab-header-background {
+    -fx-background-color:   -ml-surface-elevated;
+    -fx-border-color:       transparent transparent -ml-border transparent;
+    -fx-border-width:       0 0 1 0;
+}
+
+.ml-workbench-tabs .tab {
+    -fx-background-color:   transparent;
+    -fx-border-color:       transparent -ml-border-subtle transparent transparent;
+    -fx-border-width:       0 1 0 0;
+    -fx-padding:            6 14 6 14;
+    -fx-cursor:             hand;
+}
+
+.ml-workbench-tabs .tab:selected {
+    -fx-background-color:   -ml-bg;
+    -fx-border-color:       -ml-magenta -ml-border-subtle transparent transparent;
+    -fx-border-width:       2 1 0 0;
+}
+
+.ml-workbench-tabs .tab:selected .tab-label {
+    -fx-text-fill:          -ml-navy;
+    -fx-font-weight:        bold;
+}
+
+.ml-status-bar {
+    -fx-background-color:   -ml-surface;
+    -fx-border-color:       -ml-border transparent transparent transparent;
+    -fx-border-width:       1 0 0 0;
+    -fx-min-height:         26;
+    -fx-max-height:         26;
+    -fx-padding:            0 12 0 12;
+}
+
+.ml-status-text {
+    -fx-font-family:        "JetBrains Mono", monospace;
+    -fx-font-size:          11px;
+    -fx-text-fill:          -ml-text-secondary;
+}
+
+.ml-status-muted {
+    -fx-font-family:        "JetBrains Mono", monospace;
+    -fx-font-size:          11px;
+    -fx-text-fill:          -ml-text-muted;
+}
+
+.ml-status-sep {
+    -fx-text-fill:          -ml-border;
+    -fx-font-size:          11px;
+}
