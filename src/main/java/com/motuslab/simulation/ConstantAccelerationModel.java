@@ -11,12 +11,15 @@ public class ConstantAccelerationModel implements PhysicsModel {
 
     @Override
     public SimulationResult simulate(Map<String, Double> params) {
-        double x0 = require(params, "initial_position");
-        double v0 = require(params, "initial_velocity");
-        double a = require(params, "acceleration");
-        double duration = require(params, "duration");
-        double dt = require(params, "time_step");
+        double x0 = PhysicsModel.require(params, "initial_position");
+        double v0 = PhysicsModel.require(params, "initial_velocity");
+        double a = PhysicsModel.require(params, "acceleration");
+        double duration = PhysicsModel.require(params, "duration");
+        double dt = PhysicsModel.require(params, "time_step");
 
+        if (duration <= 0) {
+            throw new ValidationException("Süre (duration) 0'dan büyük olmalıdır.");
+        }
         if (dt <= 0) {
             throw new ValidationException("Zaman adımı (dt) 0'dan büyük olmalıdır.");
         }
@@ -55,13 +58,5 @@ public class ConstantAccelerationModel implements PhysicsModel {
         metrics.put("max_speed", maxSpeed);
 
         return new SimulationResult(samples, metrics);
-    }
-
-    private double require(Map<String, Double> params, String key) {
-        Double val = params.get(key);
-        if (val == null) {
-            throw new ValidationException("Eksik parametre: " + key);
-        }
-        return val;
     }
 }

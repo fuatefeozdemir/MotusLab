@@ -11,17 +11,26 @@ public class Projectile2DModel implements PhysicsModel {
 
     @Override
     public SimulationResult simulate(Map<String, Double> params) {
-        double y0 = require(params, "initial_height");
-        double v0 = require(params, "initial_speed");
-        double angleDeg = require(params, "launch_angle");
-        double g = require(params, "gravity");
-        double dt = require(params, "time_step");
+        double y0 = PhysicsModel.require(params, "initial_height");
+        double v0 = PhysicsModel.require(params, "initial_speed");
+        double angleDeg = PhysicsModel.require(params, "launch_angle");
+        double g = PhysicsModel.require(params, "gravity");
+        double dt = PhysicsModel.require(params, "time_step");
 
-        if (dt <= 0) {
-            throw new ValidationException("Zaman adımı (dt) 0'dan büyük olmalıdır.");
+        if (y0 < 0) {
+            throw new ValidationException("Başlangıç yüksekliği (y0) negatif olamaz.");
+        }
+        if (v0 <= 0) {
+            throw new ValidationException("Fırlatma hızı (v0) 0'dan büyük olmalıdır.");
+        }
+        if (angleDeg < 0 || angleDeg > 90) {
+            throw new ValidationException("Atış açısı 0° ile 90° arasında olmalıdır.");
         }
         if (g <= 0) {
             throw new ValidationException("Yerçekimi ivmesi (g) 0'dan büyük olmalıdır.");
+        }
+        if (dt <= 0) {
+            throw new ValidationException("Zaman adımı (dt) 0'dan büyük olmalıdır.");
         }
 
         double angleRad = Math.toRadians(angleDeg);
@@ -73,13 +82,5 @@ public class Projectile2DModel implements PhysicsModel {
         metrics.put("max_speed", maxSpeed);
 
         return new SimulationResult(samples, metrics);
-    }
-
-    private double require(Map<String, Double> params, String key) {
-        Double val = params.get(key);
-        if (val == null) {
-            throw new ValidationException("Eksik parametre: " + key);
-        }
-        return val;
     }
 }

@@ -11,11 +11,14 @@ public class UniformMotionModel implements PhysicsModel {
 
     @Override
     public SimulationResult simulate(Map<String, Double> params) {
-        double x0 = require(params, "initial_position");
-        double v = require(params, "velocity");
-        double duration = require(params, "duration");
-        double dt = require(params, "time_step");
+        double x0 = PhysicsModel.require(params, "initial_position");
+        double v = PhysicsModel.require(params, "velocity");
+        double duration = PhysicsModel.require(params, "duration");
+        double dt = PhysicsModel.require(params, "time_step");
 
+        if (duration <= 0) {
+            throw new ValidationException("Süre (duration) 0'dan büyük olmalıdır.");
+        }
         if (dt <= 0) {
             throw new ValidationException("Zaman adımı (dt) 0'dan büyük olmalıdır.");
         }
@@ -43,13 +46,5 @@ public class UniformMotionModel implements PhysicsModel {
         metrics.put("max_speed", Math.abs(v));
 
         return new SimulationResult(samples, metrics);
-    }
-
-    private double require(Map<String, Double> params, String key) {
-        Double val = params.get(key);
-        if (val == null) {
-            throw new ValidationException("Eksik parametre: " + key);
-        }
-        return val;
     }
 }
