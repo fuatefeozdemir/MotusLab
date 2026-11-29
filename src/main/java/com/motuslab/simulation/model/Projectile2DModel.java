@@ -1,6 +1,8 @@
-package com.motuslab.simulation;
+package com.motuslab.simulation.model;
 
 import com.motuslab.exception.ValidationException;
+import com.motuslab.simulation.SimulationResult;
+import com.motuslab.simulation.SimulationSample;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;

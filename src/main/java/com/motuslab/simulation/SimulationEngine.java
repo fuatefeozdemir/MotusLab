@@ -1,6 +1,10 @@
 package com.motuslab.simulation;
 
 import com.motuslab.exception.ValidationException;
+import com.motuslab.simulation.model.ConstantAccelerationModel;
+import com.motuslab.simulation.model.PhysicsModel;
+import com.motuslab.simulation.model.Projectile2DModel;
+import com.motuslab.simulation.model.UniformMotionModel;
 
 import java.util.Map;
 

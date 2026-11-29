@@ -1,6 +1,7 @@
-package com.motuslab.simulation;
+package com.motuslab.simulation.model;
 
 import com.motuslab.exception.ValidationException;
+import com.motuslab.simulation.SimulationResult;
 
 import java.util.Map;
 
