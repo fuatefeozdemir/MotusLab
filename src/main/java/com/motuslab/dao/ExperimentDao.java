@@ -18,30 +18,21 @@ import java.util.Optional;
 public class ExperimentDao {
 
     private static final String BASE_SELECT = """
-            SELECT e.id, e.owner_id, u.username AS owner_username,
-                   e.simulation_type_id, st.code AS sim_code, st.name AS sim_name,
-                   e.title, e.description, e.is_archived, e.created_at, e.updated_at,
-                   COALESCE(rs.run_count, 0) AS run_count,
-                   COALESCE(rs.last_run_number, 0) AS last_run_number
-            FROM experiments e
-            JOIN users u ON u.id = e.owner_id
-            JOIN simulation_types st ON st.id = e.simulation_type_id
-            LEFT JOIN LATERAL (
-                SELECT COUNT(*)::int AS run_count,
-                       COALESCE(MAX(sr.run_number), 0)::int AS last_run_number
-                FROM simulation_runs sr
-                WHERE sr.experiment_id = e.id
-            ) rs ON true
+            SELECT id, owner_id, owner_username,
+                   simulation_type_id, sim_code, sim_name,
+                   title, description, is_archived, created_at, updated_at,
+                   run_count, last_run_number
+            FROM vw_experiment_summary
             """;
 
     public List<Experiment> findAccessibleByUser(int userId) {
         String sql = BASE_SELECT + """
-                 WHERE e.owner_id = ?
+                 WHERE owner_id = ?
                     OR EXISTS (
                         SELECT 1 FROM experiment_members em
-                        WHERE em.experiment_id = e.id AND em.user_id = ?
+                        WHERE em.experiment_id = vw_experiment_summary.id AND em.user_id = ?
                     )
-                 ORDER BY e.updated_at DESC
+                 ORDER BY updated_at DESC
                 """;
         List<Experiment> list = new ArrayList<>();
 
@@ -63,7 +54,7 @@ public class ExperimentDao {
     }
 
     public Optional<Experiment> findById(int experimentId) {
-        String sql = BASE_SELECT + " WHERE e.id = ?";
+        String sql = BASE_SELECT + " WHERE id = ?";
 
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -248,6 +239,35 @@ public class ExperimentDao {
         }
     }
 
+    public void updateDetails(int experimentId, String title, String description) {
+        String sql = "UPDATE experiments SET title = ?, description = ? WHERE id = ?";
+
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setString(1, title);
+            ps.setString(2, description);
+            ps.setInt(3, experimentId);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new DataAccessException("Deney bilgileri güncellenirken hata oluştu.", e);
+        }
+    }
+
+    public void updateArchivedStatus(int experimentId, boolean archived) {
+        String sql = "UPDATE experiments SET is_archived = ? WHERE id = ?";
+
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setBoolean(1, archived);
+            ps.setInt(2, experimentId);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new DataAccessException("Deney arşiv durumu güncellenirken hata oluştu.", e);
+        }
+    }
+
     private Experiment mapExperiment(ResultSet rs) throws SQLException {
         Experiment exp = new Experiment();
         exp.setId(rs.getInt("id"));
@@ -264,42 +284,5 @@ public class ExperimentDao {
         exp.setRunCount(rs.getInt("run_count"));
         exp.setLastRunNumber(rs.getInt("last_run_number"));
         return exp;
-    }
-
-    public void updateDetails(int experimentId, String title, String description) {
-        String sql = """
-                UPDATE experiments
-                SET title = ?, description = ?, updated_at = CURRENT_TIMESTAMP
-                WHERE id = ?
-                """;
-
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            ps.setString(1, title);
-            ps.setString(2, description);
-            ps.setInt(3, experimentId);
-            ps.executeUpdate();
-        } catch (SQLException e) {
-            throw new DataAccessException("Deney bilgileri güncellenirken hata oluştu.", e);
-        }
-    }
-
-    public void updateArchivedStatus(int experimentId, boolean archived) {
-        String sql = """
-                UPDATE experiments
-                SET is_archived = ?, updated_at = CURRENT_TIMESTAMP
-                WHERE id = ?
-                """;
-
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            ps.setBoolean(1, archived);
-            ps.setInt(2, experimentId);
-            ps.executeUpdate();
-        } catch (SQLException e) {
-            throw new DataAccessException("Deney arşiv durumu güncellenirken hata oluştu.", e);
-        }
     }
 }

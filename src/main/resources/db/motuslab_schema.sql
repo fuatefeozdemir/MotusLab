@@ -348,3 +348,55 @@ WHERE experiment_id = p_experiment_id;
 RETURN v_run_id;
 END;
 $$ LANGUAGE plpgsql;
+
+-- =========================================
+-- TRIGGER: OTOMATİK updated_at GÜNCELLEME
+-- =========================================
+
+CREATE OR REPLACE FUNCTION fn_set_updated_at()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW.updated_at := CURRENT_TIMESTAMP;
+RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_users_updated_at ON users;
+CREATE TRIGGER trg_users_updated_at
+    BEFORE UPDATE ON users
+    FOR EACH ROW
+    EXECUTE FUNCTION fn_set_updated_at();
+
+DROP TRIGGER IF EXISTS trg_experiments_updated_at ON experiments;
+CREATE TRIGGER trg_experiments_updated_at
+    BEFORE UPDATE ON experiments
+    FOR EACH ROW
+    EXECUTE FUNCTION fn_set_updated_at();
+
+-- =========================================
+-- VIEW: DENEY ÖZET GÖRÜNÜMÜ
+-- =========================================
+
+CREATE OR REPLACE VIEW vw_experiment_summary AS
+SELECT e.id,
+       e.owner_id,
+       u.username AS owner_username,
+       e.simulation_type_id,
+       st.code AS sim_code,
+       st.name AS sim_name,
+       e.title,
+       e.description,
+       e.is_archived,
+       e.created_at,
+       e.updated_at,
+       COALESCE(rs.run_count, 0) AS run_count,
+       COALESCE(rs.last_run_number, 0) AS last_run_number
+FROM experiments e
+         JOIN users u ON u.id = e.owner_id
+         JOIN simulation_types st ON st.id = e.simulation_type_id
+         LEFT JOIN LATERAL (
+    SELECT COUNT(*)::int AS run_count,
+        COALESCE(MAX(sr.run_number), 0)::int AS last_run_number
+    FROM simulation_runs sr
+    WHERE sr.experiment_id = e.id
+        ) rs ON true;
