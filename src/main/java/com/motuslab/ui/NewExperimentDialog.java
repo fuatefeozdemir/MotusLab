@@ -5,6 +5,8 @@ import com.motuslab.model.Experiment;
 import com.motuslab.model.SimulationType;
 import com.motuslab.service.ExperimentService;
 import javafx.collections.FXCollections;
+import javafx.event.ActionEvent;
+import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
@@ -51,6 +53,7 @@ public final class NewExperimentDialog {
         TextArea descArea = new TextArea();
         descArea.setPromptText("Açıklama (opsiyonel)");
         descArea.setPrefRowCount(3);
+        descArea.setWrapText(true);
 
         VBox content = new VBox(10,
                 new Label("Başlık"), titleField,
@@ -60,26 +63,29 @@ public final class NewExperimentDialog {
         content.setPrefWidth(360);
         dialog.getDialogPane().setContent(content);
 
-        dialog.setResultConverter(button -> {
-            if (button == createBtnType) {
-                SimulationType selectedType = simTypeBox.getValue();
-                if (selectedType == null) {
-                    return null;
-                }
-                try {
-                    return experimentService.createExperiment(
-                            selectedType.getId(),
-                            titleField.getText(),
-                            descArea.getText(),
-                            null
-                    );
-                } catch (MotusLabException ex) {
-                    UiHelper.showError("Deney oluşturulamadı", ex.getMessage());
-                    return null;
-                }
+        Experiment[] createdRef = {null};
+        Button createBtn = (Button) dialog.getDialogPane().lookupButton(createBtnType);
+        createBtn.addEventFilter(ActionEvent.ACTION, event -> {
+            SimulationType selectedType = simTypeBox.getValue();
+            if (selectedType == null) {
+                UiHelper.showError("Deney oluşturulamadı", "Lütfen bir simülasyon türü seçin.");
+                event.consume();
+                return;
             }
-            return null;
+            try {
+                createdRef[0] = experimentService.createExperiment(
+                        selectedType.getId(),
+                        titleField.getText(),
+                        descArea.getText(),
+                        null
+                );
+            } catch (MotusLabException ex) {
+                UiHelper.showError("Deney oluşturulamadı", ex.getMessage());
+                event.consume();
+            }
         });
+
+        dialog.setResultConverter(button -> button == createBtnType ? createdRef[0] : null);
 
         return dialog.showAndWait();
     }
