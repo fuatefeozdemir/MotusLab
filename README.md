@@ -109,7 +109,7 @@ db.user=postgres
 db.password=sifreniz
 ```
 
-`DatabaseConnection` ilk bağlantıda önce çalışma dizinindeki dosyayı, o dosya yoksa sınıf yolundaki `config.properties` dosyasını okur. PostgreSQL kimlik doğrulaman izin veriyorsa `db.password=` boş kalabilir. Yerel bağlantı bilgilerini Git'e ekleme.
+`DatabaseConnection` ilk bağlantıda önce çalışma dizinindeki dosyayı, o dosya yoksa sınıf yolundaki `config.properties` dosyasını okur. PostgreSQL kimlik doğrulaman izin veriyorsa `db.password=` boş kalabilir. Kök `config.properties` Git tarafından yok sayılır. Maven, `config.properties` dosyalarını derleme çıktısına ve JAR'a almaz.
 
 ### 4. Test et ve çalıştır
 

@@ -1,4 +1,5 @@
 # Veritabanı yapılandırması (şifreler)
+/config.properties
 config/database.properties
 src/main/resources/config.properties
 
