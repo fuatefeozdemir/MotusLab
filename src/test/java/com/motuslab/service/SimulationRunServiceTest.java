@@ -3,6 +3,7 @@ package com.motuslab.service;
 import com.motuslab.dao.ExperimentDao;
 import com.motuslab.dao.ExperimentMemberDao;
 import com.motuslab.dao.SimulationRunDao;
+import com.motuslab.exception.ValidationException;
 import com.motuslab.model.Experiment;
 import com.motuslab.model.ExperimentParameter;
 import com.motuslab.model.RunMetric;
@@ -17,11 +18,49 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class SimulationRunServiceTest {
+
+    @Test
+    void executeExperiment_rejectsBusyExperimentBeforeCreatingRun() {
+        int experimentId = 12;
+        Experiment experiment = new Experiment();
+        experiment.setId(experimentId);
+        ExperimentDao experiments = new ExperimentDao() {
+            @Override
+            public Optional<Experiment> findById(int id) {
+                return Optional.of(experiment);
+            }
+        };
+        SimulationRunDao runs = new SimulationRunDao() {
+            @Override
+            public Optional<SimulationRun> tryRunExclusively(int id, Supplier<SimulationRun> work) {
+                assertEquals(experimentId, id);
+                return Optional.empty();
+            }
+
+            @Override
+            public int createRunRecord(int id, int userId) {
+                throw new AssertionError("A busy experiment must not create another run.");
+            }
+        };
+
+        User previousUser = SessionManager.getCurrentUser();
+        SessionManager.setCurrentUser(new User());
+        try {
+            SimulationRunService service = new SimulationRunService(
+                    experiments, new ExperimentMemberDao(), runs, new SimulationEngine()
+            );
+            assertThrows(ValidationException.class, () -> service.executeExperiment(experimentId));
+        } finally {
+            SessionManager.setCurrentUser(previousUser);
+        }
+    }
 
     @Test
     void executeExperiment_usesStoredSnapshotWhenLiveParametersChange() {
@@ -58,6 +97,12 @@ class SimulationRunServiceTest {
         };
         SimulationRunDao runs = new SimulationRunDao() {
             private Map<String, Double> snapshot;
+
+            @Override
+            public Optional<SimulationRun> tryRunExclusively(int id, Supplier<SimulationRun> work) {
+                assertEquals(experimentId, id);
+                return Optional.of(work.get());
+            }
 
             @Override
             public int createRunRecord(int id, int userId) {

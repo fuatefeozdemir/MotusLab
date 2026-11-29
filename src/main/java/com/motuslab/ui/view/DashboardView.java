@@ -543,37 +543,42 @@ public class DashboardView extends BorderPane {
                 && ("OWNER".equals(selectedPermission) || "EDIT".equals(selectedPermission));
     }
 
-    private void handleRunSimulation(boolean canEdit) {
+    private void handleRunSimulation() {
         Experiment experiment = selectedExperiment;
-        if (experiment == null || workspaceLoading || simulations.contains(experiment.getId())
-                || parameterWrites.contains(experiment.getId())) {
+        if (experiment == null || workspaceLoading || experiment.isArchived()) {
             return;
         }
 
+        boolean canEdit = canEditSelectedExperiment();
         int experimentId = experiment.getId();
+        if ((!canEdit && !"RUN".equals(selectedPermission)) || parameterWrites.contains(experimentId)
+                || !simulations.add(experimentId)) {
+            return;
+        }
         long version = workspaceVersion;
         long selection = runSelectionVersion;
         Runnable start = () -> executeSimulation(experimentId, version, selection);
         if (canEdit) {
-            saveParameters(false, start);
+            if (!saveParameters(false, start, () -> finishSimulation(experimentId))) {
+                finishSimulation(experimentId);
+                return;
+            }
         } else {
             start.run();
         }
+        detailPane.setRunningState(true);
     }
 
     private void executeSimulation(int experimentId, long version, long selection) {
-        simulations.add(experimentId);
         long startNs = System.nanoTime();
-        if (version == workspaceVersion) {
-            detailPane.setRunningState(true);
+        if (version == workspaceVersion && selection == runSelectionVersion) {
             detailPane.clearFeedback();
             statusBar.setContext(selectedExperiment.getSimulationTypeCode(), "Simülasyon çalıştırılıyor...");
         }
         UiTasks.run(() -> simulationRunService.executeExperiment(experimentId), run -> {
-            simulations.remove(experimentId);
+            finishSimulation(experimentId);
             refreshExperiments();
             if (isSelectedExperiment(experimentId)) {
-                detailPane.setRunningState(false);
                 boolean sameSelection = version == workspaceVersion && selection == runSelectionVersion;
                 if (sameSelection) {
                     statusBar.setLastDuration((System.nanoTime() - startNs) / 1_000_000L);
@@ -582,9 +587,8 @@ public class DashboardView extends BorderPane {
                 refreshRuns(sameSelection ? run.getId() : null);
             }
         }, error -> {
-            simulations.remove(experimentId);
+            finishSimulation(experimentId);
             if (isSelectedExperiment(experimentId)) {
-                detailPane.setRunningState(false);
                 if (version == workspaceVersion && selection == runSelectionVersion) {
                     detailPane.showFeedback(UiTasks.errorMessage(error), true);
                 }
@@ -593,17 +597,24 @@ public class DashboardView extends BorderPane {
         });
     }
 
-    private void handleSaveParameters() {
-        saveParameters(true, () -> {});
+    private void finishSimulation(int experimentId) {
+        simulations.remove(experimentId);
+        if (isSelectedExperiment(experimentId)) {
+            detailPane.setRunningState(false);
+        }
     }
 
-    private void saveParameters(boolean showSuccess, Runnable onSaved) {
+    private void handleSaveParameters() {
+        saveParameters(true, () -> {}, () -> {});
+    }
+
+    private boolean saveParameters(boolean showSuccess, Runnable onSaved, Runnable onFailed) {
         if (!canEditSelectedExperiment() || workspaceLoading) {
-            return;
+            return false;
         }
         int experimentId = selectedExperiment.getId();
         if (parameterWrites.contains(experimentId)) {
-            return;
+            return false;
         }
 
         long version = workspaceVersion;
@@ -615,7 +626,7 @@ public class DashboardView extends BorderPane {
             values = detailPane.readParameterValues();
         } catch (NumberFormatException ex) {
             detailPane.showFeedback("Tüm parametreler geçerli bir sayı olmalıdır.", true);
-            return;
+            return false;
         }
 
         parameterWrites.add(experimentId);
@@ -644,6 +655,7 @@ public class DashboardView extends BorderPane {
             onSaved.run();
         }, error -> {
             parameterWrites.remove(experimentId);
+            onFailed.run();
             if (version == workspaceVersion) {
                 detailPane.setSavingParameters(false);
                 if (selection == runSelectionVersion) {
@@ -653,6 +665,7 @@ public class DashboardView extends BorderPane {
                 renderSelectedExperiment();
             }
         });
+        return true;
     }
 
     private boolean isSelectedExperiment(int experimentId) {
@@ -722,12 +735,7 @@ public class DashboardView extends BorderPane {
 
     private void handleShortcut(KeyEvent e) {
         if (e.getCode() == KeyCode.F5 || (e.isControlDown() && e.getCode() == KeyCode.R)) {
-            if (canEditSelectedExperiment()) {
-                handleRunSimulation(true);
-            } else if (selectedExperiment != null && !selectedExperiment.isArchived()
-                    && "RUN".equals(selectedPermission)) {
-                handleRunSimulation(false);
-            }
+            handleRunSimulation();
             e.consume();
         } else if (e.isControlDown() && e.getCode() == KeyCode.S) {
             if (selectedExperiment != null && !selectedExperiment.isArchived()) {

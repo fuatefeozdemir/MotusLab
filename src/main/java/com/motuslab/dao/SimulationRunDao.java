@@ -20,10 +20,12 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 public class SimulationRunDao {
 
     private static final int BATCH_SIZE = 1000;
+    private static final int EXPERIMENT_RUN_LOCK_NAMESPACE = 0x4D4C5255;
 
     private static final String BASE_SELECT = """
             SELECT sr.id, sr.experiment_id, sr.run_number, sr.name, sr.notes,
@@ -32,6 +34,25 @@ public class SimulationRunDao {
             FROM simulation_runs sr
             JOIN users u ON u.id = sr.triggered_by
             """;
+
+    public Optional<SimulationRun> tryRunExclusively(int experimentId, Supplier<SimulationRun> work) {
+        String sql = "SELECT pg_try_advisory_lock(?, ?)";
+        // PostgreSQL releases the session lock when this connection closes.
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setInt(1, EXPERIMENT_RUN_LOCK_NAMESPACE);
+                ps.setInt(2, experimentId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next() || !rs.getBoolean(1)) {
+                        return Optional.empty();
+                    }
+                }
+            }
+            return Optional.of(work.get());
+        } catch (SQLException e) {
+            throw new DataAccessException("Deney için çalıştırma kilidi alınamadı.", e);
+        }
+    }
 
     public int createRunRecord(int experimentId, int userId) {
         String sql = "SELECT sp_create_run_record(?, ?)";

@@ -41,7 +41,7 @@ import java.util.function.Consumer;
 public class ExperimentDetailPane extends BorderPane {
 
     public record Actions(
-            Consumer<Boolean> onRunSimulation,
+            Runnable onRunSimulation,
             Runnable onSaveParameters,
             Runnable onEditExperiment,
             Runnable onShareExperiment,
@@ -229,7 +229,7 @@ public class ExperimentDetailPane extends BorderPane {
             runSimButton = new Button("Çalıştır", UiHelper.icon(Feather.PLAY, 14, "ml-icon-light"));
             runSimButton.getStyleClass().add("ml-btn-primary");
             runSimButton.setGraphicTextGap(6);
-            runSimButton.setOnAction(e -> actions.onRunSimulation().accept(canEdit));
+            runSimButton.setOnAction(e -> actions.onRunSimulation().run());
             actionBox.getChildren().addAll(runProgress, runSimButton);
         }
 

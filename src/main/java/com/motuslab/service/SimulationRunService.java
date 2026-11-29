@@ -62,7 +62,12 @@ public class SimulationRunService {
         Experiment experiment = experimentDao.findById(experimentId)
                 .orElseThrow(() -> new NotFoundException("Deney bulunamadı."));
 
-        int runId = simulationRunDao.createRunRecord(experimentId, currentUser.getId());
+        return simulationRunDao.tryRunExclusively(experimentId, () -> executeRun(experiment, currentUser))
+                .orElseThrow(() -> new ValidationException("Bu deney için bir simülasyon zaten çalışıyor."));
+    }
+
+    private SimulationRun executeRun(Experiment experiment, User currentUser) {
+        int runId = simulationRunDao.createRunRecord(experiment.getId(), currentUser.getId());
 
         try {
             simulationRunDao.markRunning(runId);
