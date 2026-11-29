@@ -656,6 +656,10 @@
     -fx-font-size:          12px;
 }
 
+.ml-data-table .table-cell.ml-number-cell {
+    -fx-alignment:          CENTER-RIGHT;
+}
+
 /* --- Canlı Hareket Sahnesi (PlaybackPane) --- */
 .ml-playback-pane {
     -fx-background-color:   transparent;

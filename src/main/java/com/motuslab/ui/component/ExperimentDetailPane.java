@@ -43,6 +43,8 @@ import java.util.function.Consumer;
 
 public class ExperimentDetailPane extends BorderPane {
 
+    public enum Mode { CHARTS, PLAYBACK, COMPARISON }
+
     public record Actions(
             Runnable onRunSimulation,
             Runnable onSaveParameters,
@@ -60,6 +62,8 @@ public class ExperimentDetailPane extends BorderPane {
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
     private static final PseudoClass MODIFIED = PseudoClass.getPseudoClass("modified");
     private static final PseudoClass INVALID = PseudoClass.getPseudoClass("invalid");
+    private static final String RUNNING_MESSAGE = "Simülasyon çalışıyor…";
+    private static final String SAVING_MESSAGE = "Parametreler kaydediliyor…";
 
     private final RunResultPane runResultPane;
     private final PlaybackPane playbackPane;
@@ -68,6 +72,8 @@ public class ExperimentDetailPane extends BorderPane {
 
     private final ComboBox<SimulationRun> runSelector = new ComboBox<>();
     private final Label feedbackLabel = new Label();
+    private final ProgressIndicator statusProgress = new ProgressIndicator();
+    private final HBox feedbackRow = new HBox(8, statusProgress, feedbackLabel);
     private final Label unsavedLabel = new Label("● Kaydedilmemiş değişiklikler");
     private final Map<Integer, ParameterInput> parameterInputs = new LinkedHashMap<>();
     private final Map<Integer, String> savedParameterTexts = new LinkedHashMap<>();
@@ -90,7 +96,6 @@ public class ExperimentDetailPane extends BorderPane {
     private Button runSimButton;
     private Button saveBtn;
     private Button revertBtn;
-    private ProgressIndicator runProgress;
     private boolean running;
     private boolean savingParameters;
     private boolean parametersValid = true;
@@ -107,7 +112,22 @@ public class ExperimentDetailPane extends BorderPane {
         this.comparisonView = comparisonView;
         this.actions = actions;
 
-        feedbackLabel.setWrapText(true);
+        feedbackLabel.setMinWidth(0);
+        feedbackLabel.setMaxWidth(Double.MAX_VALUE);
+        feedbackLabel.getStyleClass().add("ml-text-secondary");
+        HBox.setHgrow(feedbackLabel, Priority.ALWAYS);
+        Tooltip feedbackTooltip = new Tooltip();
+        feedbackTooltip.textProperty().bind(feedbackLabel.textProperty());
+        feedbackLabel.setTooltip(feedbackTooltip);
+        feedbackRow.setAlignment(Pos.CENTER_LEFT);
+        feedbackRow.setMinHeight(22);
+        feedbackRow.setPrefHeight(22);
+        feedbackRow.setMaxHeight(22);
+        statusProgress.setMinSize(16, 16);
+        statusProgress.setPrefSize(16, 16);
+        statusProgress.setMaxSize(16, 16);
+        statusProgress.setVisible(false);
+        statusProgress.managedProperty().bind(statusProgress.visibleProperty());
         UiHelper.clearFeedback(feedbackLabel);
 
         unsavedLabel.getStyleClass().add("ml-unsaved-indicator");
@@ -181,8 +201,18 @@ public class ExperimentDetailPane extends BorderPane {
         actions.onModeChanged().run();
     }
 
-    public void showComparisonMode() {
-        compareModeBtn.setSelected(true);
+    public Mode getMode() {
+        if (activeMode == playbackModeBtn) return Mode.PLAYBACK;
+        if (activeMode == compareModeBtn) return Mode.COMPARISON;
+        return Mode.CHARTS;
+    }
+
+    public void showMode(Mode mode) {
+        switch (mode) {
+            case CHARTS -> chartsModeBtn.setSelected(true);
+            case PLAYBACK -> playbackModeBtn.setSelected(true);
+            case COMPARISON -> compareModeBtn.setSelected(true);
+        }
     }
 
     public boolean isChartsMode() {
@@ -197,6 +227,9 @@ public class ExperimentDetailPane extends BorderPane {
         playbackPane.stop();
         parameterInputs.clear();
         savedParameterTexts.clear();
+        running = false;
+        savingParameters = false;
+        statusProgress.setVisible(false);
         clearFeedback();
         setUnsavedVisible(false);
         setCenter(null);
@@ -205,9 +238,6 @@ public class ExperimentDetailPane extends BorderPane {
         saveBtn = null;
         revertBtn = null;
         runSimButton = null;
-        runProgress = null;
-        running = false;
-        savingParameters = false;
         parametersValid = true;
     }
 
@@ -228,7 +258,6 @@ public class ExperimentDetailPane extends BorderPane {
         saveBtn = null;
         revertBtn = null;
         runSimButton = null;
-        runProgress = null;
 
         boolean isArchived = experiment.isArchived();
         boolean isOwner = "OWNER".equals(permission);
@@ -268,16 +297,11 @@ public class ExperimentDetailPane extends BorderPane {
         actionBox.setAlignment(Pos.CENTER_RIGHT);
 
         if (canRun) {
-            runProgress = new ProgressIndicator();
-            runProgress.setPrefSize(18, 18);
-            runProgress.setVisible(false);
-            runProgress.setManaged(false);
-
             runSimButton = new Button("Çalıştır", UiHelper.icon(Feather.PLAY, 14, "ml-icon-light"));
             runSimButton.getStyleClass().add("ml-btn-primary");
             runSimButton.setGraphicTextGap(6);
             runSimButton.setOnAction(e -> actions.onRunSimulation().run());
-            actionBox.getChildren().addAll(runProgress, runSimButton);
+            actionBox.getChildren().add(runSimButton);
         }
 
         MenuButton moreMenu = buildMoreMenu(canEdit, isOwner, isArchived);
@@ -303,7 +327,7 @@ public class ExperimentDetailPane extends BorderPane {
         subToolbar.setAlignment(Pos.CENTER_LEFT);
         subToolbar.setRowValignment(VPos.CENTER);
 
-        VBox topSection = new VBox(10, headerBar, subToolbar, feedbackLabel);
+        VBox topSection = new VBox(10, headerBar, subToolbar, feedbackRow);
         topSection.setPadding(new Insets(16, 20, 10, 20));
 
         // --- Grafikler İçeriği ---
@@ -361,6 +385,12 @@ public class ExperimentDetailPane extends BorderPane {
 
     public boolean isInspectorVisible() {
         return inspectorVisible;
+    }
+
+    public void setInspectorVisible(boolean visible) {
+        if (inspectorVisible != visible) {
+            toggleInspector();
+        }
     }
 
     public void markParametersSaved() {
@@ -680,19 +710,22 @@ public class ExperimentDetailPane extends BorderPane {
     }
 
     public void setRunningState(boolean running) {
+        boolean stateChanged = this.running != running;
         this.running = running;
+        if (stateChanged && (running || isProgressMessage())) {
+            clearFeedback();
+        }
+        statusProgress.setVisible(running || savingParameters);
         updateParameterActions();
-        if (runSimButton != null) {
-            runSimButton.setText(running ? "Çalıştırılıyor..." : "Çalıştır");
-        }
-        if (runProgress != null) {
-            runProgress.setVisible(running);
-            runProgress.setManaged(running);
-        }
     }
 
     public void setSavingParameters(boolean saving) {
+        boolean stateChanged = savingParameters != saving;
         savingParameters = saving;
+        if (stateChanged && (saving || isProgressMessage())) {
+            clearFeedback();
+        }
+        statusProgress.setVisible(running || savingParameters);
         updateParameterActions();
     }
 
@@ -713,7 +746,18 @@ public class ExperimentDetailPane extends BorderPane {
     }
 
     public void clearFeedback() {
-        UiHelper.clearFeedback(feedbackLabel);
+        if (running || savingParameters) {
+            feedbackLabel.getStyleClass().removeAll("ml-feedback-error", "ml-feedback-success");
+            feedbackLabel.setText(savingParameters ? SAVING_MESSAGE : RUNNING_MESSAGE);
+            feedbackLabel.setManaged(true);
+            feedbackLabel.setVisible(true);
+        } else {
+            UiHelper.clearFeedback(feedbackLabel);
+        }
+    }
+
+    private boolean isProgressMessage() {
+        return RUNNING_MESSAGE.equals(feedbackLabel.getText()) || SAVING_MESSAGE.equals(feedbackLabel.getText());
     }
 
     private static ListCell<SimulationRun> createRunCell() {

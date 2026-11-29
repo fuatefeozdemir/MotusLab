@@ -10,12 +10,18 @@ import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
+import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
+import javafx.scene.control.SelectionMode;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.Tooltip;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -26,6 +32,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 public class BottomDrawer extends VBox {
 
@@ -35,6 +42,8 @@ public class BottomDrawer extends VBox {
     private final TableView<RunParameterSnapshot> snapshotTable = new TableView<>();
     private final TableView<RunStatusHistory> historyTable = new TableView<>();
     private final Label runContextLabel = new Label("Çalıştırma seçilmedi");
+    private final Label emptySamples = new Label("Görüntülenecek zaman serisi verisi yok.");
+    private final VBox failedSamples = new VBox(4);
 
     public BottomDrawer(Runnable onClose) {
         getStyleClass().addAll("ml-island", "ml-bottom-drawer");
@@ -84,21 +93,34 @@ public class BottomDrawer extends VBox {
         tabPane.getStyleClass().add("ml-drawer-tabs");
         VBox.setVgrow(tabPane, Priority.ALWAYS);
 
+        Label failedMessage = new Label("Çalıştırma başarısız olduğu için zaman serisi verisi oluşmadı.");
+        failedMessage.setWrapText(true);
+        Hyperlink showHistory = new Hyperlink("Durum Geçmişini Aç");
+        showHistory.setOnAction(event -> {
+            tabPane.getSelectionModel().select(historyTab);
+            historyTable.requestFocus();
+        });
+        failedSamples.setAlignment(Pos.CENTER);
+        failedSamples.getChildren().setAll(failedMessage, showHistory);
+
+        enableRowCopy(sampleTable);
+        enableRowCopy(snapshotTable);
+        enableRowCopy(historyTable);
         getChildren().addAll(header, tabPane);
     }
 
     private void configureSampleTable() {
         sampleTable.getStyleClass().add("ml-data-table");
         sampleTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
-        sampleTable.setPlaceholder(new Label("Görüntülenecek zaman serisi verisi yok."));
+        sampleTable.setPlaceholder(emptySamples);
 
         sampleTable.getColumns().setAll(List.of(
-                textCol("#", s -> String.valueOf(s.getSampleIndex())),
-                textCol("t (s)", s -> fmt(s.getTimeSeconds())),
-                textCol("x (m)", s -> fmt(s.getPositionX())),
-                textCol("y (m)", s -> fmtNullable(s.getPositionY())),
-                textCol("vx (m/s)", s -> fmt(s.getVelocityX())),
-                textCol("vy (m/s)", s -> fmtNullable(s.getVelocityY()))
+                numberCol("#", s -> String.valueOf(s.getSampleIndex())),
+                numberCol("t (s)", s -> fmt(s.getTimeSeconds())),
+                numberCol("x (m)", s -> fmt(s.getPositionX())),
+                numberCol("y (m)", s -> fmtNullable(s.getPositionY())),
+                numberCol("vx (m/s)", s -> fmt(s.getVelocityX())),
+                numberCol("vy (m/s)", s -> fmtNullable(s.getVelocityY()))
         ));
     }
 
@@ -109,7 +131,7 @@ public class BottomDrawer extends VBox {
 
         snapshotTable.getColumns().setAll(List.of(
                 textCol("Parametre", RunParameterSnapshot::getParameterName),
-                textCol("Değer", s -> fmt(s.getValue())),
+                numberCol("Değer", s -> fmt(s.getValue())),
                 textCol("Birim", s -> s.getUnit() != null && !s.getUnit().isBlank() ? s.getUnit() : "—")
         ));
     }
@@ -146,6 +168,7 @@ public class BottomDrawer extends VBox {
 
     public void clear() {
         clearTables();
+        sampleTable.setPlaceholder(emptySamples);
         runContextLabel.setText("Çalıştırma seçilmedi");
     }
 
@@ -156,7 +179,40 @@ public class BottomDrawer extends VBox {
     }
 
     private void setRunContext(Experiment experiment, SimulationRun run, String suffix) {
+        sampleTable.setPlaceholder("FAILED".equals(run.getStatus()) ? failedSamples : emptySamples);
         runContextLabel.setText(experiment.getTitle() + " · " + run.getDisplayName() + " · " + suffix);
+    }
+
+    private static <T> void enableRowCopy(TableView<T> table) {
+        table.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
+        table.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+            if (event.getCode() != KeyCode.C || !event.isShortcutDown()
+                    || table.getSelectionModel().getSelectedIndices().isEmpty()) {
+                return;
+            }
+            ClipboardContent content = new ClipboardContent();
+            content.putString(selectedRowsAsTsv(table));
+            Clipboard.getSystemClipboard().setContent(content);
+            event.consume();
+        });
+    }
+
+    private static <T> String selectedRowsAsTsv(TableView<T> table) {
+        return table.getSelectionModel().getSelectedIndices().stream().sorted()
+                .map(row -> table.getVisibleLeafColumns().stream()
+                        .map(column -> copyCell(column.getCellData(row)))
+                        .collect(Collectors.joining("\t")))
+                .collect(Collectors.joining(System.lineSeparator()));
+    }
+
+    private static String copyCell(Object value) {
+        return value == null ? "" : value.toString().replace('\t', ' ').replace('\r', ' ').replace('\n', ' ');
+    }
+
+    private static <T> TableColumn<T, String> numberCol(String title, Function<T, String> mapper) {
+        TableColumn<T, String> column = textCol(title, mapper);
+        column.getStyleClass().add("ml-number-cell");
+        return column;
     }
 
     private static <T> TableColumn<T, String> textCol(String title, Function<T, String> mapper) {

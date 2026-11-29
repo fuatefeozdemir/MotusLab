@@ -45,6 +45,10 @@ public class StatusBar extends HBox {
         durationLabel.setText("· Son süre: " + elapsedMs + " ms");
     }
 
+    public void clearLastDuration() {
+        durationLabel.setText("");
+    }
+
     public void clearContext() {
         contextLabel.setText("Hazır");
         detailLabel.setText("");

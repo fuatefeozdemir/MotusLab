@@ -6,6 +6,7 @@ import com.motuslab.ui.UiHelper;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
@@ -14,14 +15,19 @@ import javafx.scene.control.Tooltip;
 import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import org.kordamp.ikonli.feather.Feather;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
@@ -54,8 +60,13 @@ public class ExplorerPane extends VBox {
 
     private final TextField searchField = new TextField();
     private final TreeView<TreeNode> treeView = new TreeView<>();
+    private final VBox emptySearch = new VBox(6);
+    private final Map<String, Boolean> expandedCategories = new HashMap<>();
 
     private List<Experiment> allExperiments = List.of();
+    private Integer preferredExperimentId;
+    private String preferredCategoryTitle;
+    private boolean rebuildingTree;
 
     public ExplorerPane(User currentUser, Actions actions) {
         super(8);
@@ -98,7 +109,18 @@ public class ExplorerPane extends VBox {
         // --- Deney Ağacı ---
         treeView.setShowRoot(false);
         treeView.getStyleClass().add("ml-explorer-tree");
-        VBox.setVgrow(treeView, Priority.ALWAYS);
+        treeView.getSelectionModel().selectedItemProperty().addListener((obs, oldItem, item) -> {
+            if (rebuildingTree || item == null) {
+                return;
+            }
+            if (item.getValue() instanceof ExperimentNode node) {
+                preferredExperimentId = node.experiment().getId();
+                preferredCategoryTitle = null;
+            } else if (item.getValue() instanceof CategoryNode category) {
+                preferredExperimentId = null;
+                preferredCategoryTitle = category.title();
+            }
+        });
 
         treeView.setCellFactory(tv -> new TreeCell<>() {
             @Override
@@ -150,14 +172,46 @@ public class ExplorerPane extends VBox {
 
         treeView.setOnMouseClicked(e -> {
             if (e.getClickCount() == 1 && e.getButton() == javafx.scene.input.MouseButton.PRIMARY) {
-                TreeItem<TreeNode> selected = treeView.getSelectionModel().getSelectedItem();
-                if (selected != null && selected.getValue() instanceof ExperimentNode expNode) {
-                    actions.onOpenExperiment().accept(expNode.experiment());
-                }
+                openSelectedExperiment();
+            }
+        });
+        treeView.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (e.getCode() == KeyCode.ENTER && openSelectedExperiment()) {
+                e.consume();
             }
         });
 
-        getChildren().addAll(header, searchField, treeView);
+        Label noResults = new Label("Aramayla eşleşen deney yok.");
+        noResults.getStyleClass().add("ml-text-muted");
+        noResults.setWrapText(true);
+        Hyperlink clearSearch = new Hyperlink("Aramayı temizle");
+        clearSearch.setOnAction(event -> {
+            searchField.clear();
+            searchField.requestFocus();
+        });
+        emptySearch.setAlignment(Pos.CENTER);
+        emptySearch.getChildren().setAll(noResults, clearSearch);
+        emptySearch.setVisible(false);
+        emptySearch.managedProperty().bind(emptySearch.visibleProperty());
+        treeView.managedProperty().bind(treeView.visibleProperty());
+        StackPane treeArea = new StackPane(treeView, emptySearch);
+        VBox.setVgrow(treeArea, Priority.ALWAYS);
+        getChildren().addAll(header, searchField, treeArea);
+    }
+
+    private boolean openSelectedExperiment() {
+        TreeItem<TreeNode> selected = treeView.getSelectionModel().getSelectedItem();
+        if (selected == null || !(selected.getValue() instanceof ExperimentNode node)) {
+            return false;
+        }
+        actions.onOpenExperiment().accept(node.experiment());
+        return true;
+    }
+
+    public void selectActiveExperiment(Integer experimentId) {
+        preferredExperimentId = experimentId;
+        preferredCategoryTitle = null;
+        restoreSelection(true);
     }
 
     public void setExperiments(List<Experiment> experiments) {
@@ -195,12 +249,49 @@ public class ExplorerPane extends VBox {
         root.getChildren().add(buildCategory("Paylaşılanlar", Feather.USERS, shared, !shared.isEmpty()));
         root.getChildren().add(buildCategory("Arşiv", Feather.ARCHIVE, archived, false));
 
+        rebuildingTree = true;
         treeView.setRoot(root);
+        restoreSelection(false);
+        rebuildingTree = false;
+        boolean noMatches = !query.isEmpty() && filtered.isEmpty();
+        treeView.setVisible(!noMatches);
+        emptySearch.setVisible(noMatches);
+    }
+
+    private void restoreSelection(boolean expandCategory) {
+        TreeItem<TreeNode> root = treeView.getRoot();
+        if (root != null && (preferredExperimentId != null || preferredCategoryTitle != null)) {
+            for (TreeItem<TreeNode> category : root.getChildren()) {
+                if (category.getValue() instanceof CategoryNode node && node.title().equals(preferredCategoryTitle)) {
+                    treeView.getSelectionModel().select(category);
+                    return;
+                }
+                for (TreeItem<TreeNode> item : category.getChildren()) {
+                    if (item.getValue() instanceof ExperimentNode node
+                            && preferredExperimentId != null && node.experiment().getId() == preferredExperimentId) {
+                        if (expandCategory) {
+                            category.setExpanded(true);
+                        }
+                        if (category.isExpanded()) {
+                            treeView.getSelectionModel().select(item);
+                            if (expandCategory) {
+                                treeView.scrollTo(treeView.getRow(item));
+                            }
+                        } else {
+                            treeView.getSelectionModel().clearSelection();
+                        }
+                        return;
+                    }
+                }
+            }
+        }
+        treeView.getSelectionModel().clearSelection();
     }
 
     private TreeItem<TreeNode> buildCategory(String title, Feather icon, List<Experiment> items, boolean expanded) {
         TreeItem<TreeNode> catItem = new TreeItem<>(new CategoryNode(title, items.size(), icon));
-        catItem.setExpanded(expanded);
+        catItem.setExpanded(expandedCategories.computeIfAbsent(title, key -> expanded));
+        catItem.expandedProperty().addListener((obs, wasExpanded, isExpanded) -> expandedCategories.put(title, isExpanded));
         for (Experiment exp : items) {
             catItem.getChildren().add(new TreeItem<>(new ExperimentNode(exp)));
         }
