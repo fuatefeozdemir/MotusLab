@@ -16,6 +16,7 @@ public class Experiment {
     private OffsetDateTime updatedAt;
     private boolean archived;
     private int runCount;
+    private int completedRunCount;
     private int lastRunNumber;
 
     public Experiment() {
@@ -115,6 +116,14 @@ public class Experiment {
 
     public void setRunCount(int runCount) {
         this.runCount = runCount;
+    }
+
+    public int getCompletedRunCount() {
+        return completedRunCount;
+    }
+
+    public void setCompletedRunCount(int completedRunCount) {
+        this.completedRunCount = completedRunCount;
     }
 
     public int getLastRunNumber() {

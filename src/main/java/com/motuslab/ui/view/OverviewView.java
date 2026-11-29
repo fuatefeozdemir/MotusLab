@@ -9,9 +9,11 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import org.kordamp.ikonli.feather.Feather;
 
@@ -26,17 +28,22 @@ public class OverviewView extends ScrollPane {
     private static final Locale TR = Locale.of("tr", "TR");
     private static final DateTimeFormatter HEADER_DATE_FMT = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", TR);
     private static final DateTimeFormatter SHORT_DATE_FMT = DateTimeFormatter.ofPattern("d MMM yyyy", TR);
+    private static final String COMPARISON_REQUIREMENT = "Karşılaştırma için bir deneyde en az iki tamamlanmış çalıştırma gerekir.";
 
     private final User currentUser;
     private final Consumer<Experiment> onOpenExperiment;
 
     private final HBox kpiRow = new HBox(14);
     private final VBox recentListBox = new VBox();
+    private final Button compareBtn = new Button("Karşılaştırma", UiHelper.icon(Feather.ARROW_RIGHT, 14));
+    private final StackPane compareButtonWrapper = new StackPane(compareBtn);
+    private final Tooltip comparisonTooltip = new Tooltip(COMPARISON_REQUIREMENT);
+    private Experiment comparisonExperiment;
 
     public OverviewView(
             User currentUser,
             Runnable onNewExperiment,
-            Runnable onOpenComparison,
+            Consumer<Experiment> onOpenComparison,
             Consumer<Experiment> onOpenExperiment
     ) {
         this.currentUser = currentUser;
@@ -61,18 +68,23 @@ public class OverviewView extends ScrollPane {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        Button compareBtn = new Button("Karşılaştırma", UiHelper.icon(Feather.ARROW_RIGHT, 14));
         compareBtn.getStyleClass().add("ml-btn-secondary");
         compareBtn.setContentDisplay(ContentDisplay.RIGHT);
         compareBtn.setGraphicTextGap(6);
-        compareBtn.setOnAction(e -> onOpenComparison.run());
+        compareButtonWrapper.setPickOnBounds(true);
+        updateComparisonButton();
+        compareBtn.setOnAction(e -> {
+            if (comparisonExperiment != null) {
+                onOpenComparison.accept(comparisonExperiment);
+            }
+        });
 
         Button newExpBtn = new Button("Yeni Deney", UiHelper.icon(Feather.PLUS, 15, "ml-icon-light"));
         newExpBtn.getStyleClass().add("ml-btn-primary");
         newExpBtn.setGraphicTextGap(6);
         newExpBtn.setOnAction(e -> onNewExperiment.run());
 
-        HBox actionRow = new HBox(10, compareBtn, newExpBtn);
+        HBox actionRow = new HBox(10, compareButtonWrapper, newExpBtn);
         actionRow.setAlignment(Pos.CENTER_RIGHT);
 
         HBox heroBar = new HBox(16, titleBlock, spacer, actionRow);
@@ -90,6 +102,8 @@ public class OverviewView extends ScrollPane {
     }
 
     public void setExperiments(List<Experiment> experiments) {
+        comparisonExperiment = experiments.stream().filter(e -> e.getCompletedRunCount() >= 2).findFirst().orElse(null);
+        updateComparisonButton();
         long activeCount = experiments.stream().filter(e -> !e.isArchived()).count();
         long totalRuns = experiments.stream().mapToLong(Experiment::getRunCount).sum();
         long sharedCount = experiments.stream().filter(e -> e.getOwnerId() != currentUser.getId()).count();
@@ -122,6 +136,20 @@ public class OverviewView extends ScrollPane {
 
         for (Experiment exp : recent) {
             recentListBox.getChildren().add(buildEditorialRow(exp));
+        }
+    }
+
+    private void updateComparisonButton() {
+        boolean unavailable = comparisonExperiment == null;
+        if (compareBtn.isDisabled() == unavailable) {
+            return;
+        }
+        compareBtn.setDisable(unavailable);
+        compareBtn.setAccessibleHelp(unavailable ? COMPARISON_REQUIREMENT : null);
+        if (unavailable) {
+            Tooltip.install(compareButtonWrapper, comparisonTooltip);
+        } else {
+            Tooltip.uninstall(compareButtonWrapper, comparisonTooltip);
         }
     }
 

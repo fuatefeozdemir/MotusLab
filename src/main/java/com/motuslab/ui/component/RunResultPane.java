@@ -59,8 +59,13 @@ public class RunResultPane extends VBox {
         this.onRunsChanged = onRunsChanged;
     }
 
-    public void showMessage(String message) {
+    public void clear() {
         renderVersion++;
+        getChildren().clear();
+    }
+
+    public void showMessage(String message) {
+        clear();
         Label label = new Label(message);
         label.setWrapText(true);
         label.getStyleClass().add("ml-text-muted");

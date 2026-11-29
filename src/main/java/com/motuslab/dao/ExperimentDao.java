@@ -26,13 +26,18 @@ public class ExperimentDao {
             """;
 
     public List<Experiment> findAccessibleByUser(int userId) {
-        String sql = BASE_SELECT + """
-                 WHERE owner_id = ?
-                    OR EXISTS (
-                        SELECT 1 FROM experiment_members em
-                        WHERE em.experiment_id = vw_experiment_summary.id AND em.user_id = ?
-                    )
-                 ORDER BY updated_at DESC
+        String sql = """
+                SELECT summary.*, (SELECT COUNT(*) FROM simulation_runs sr
+                    WHERE sr.experiment_id = summary.id AND sr.status = 'COMPLETED') AS completed_run_count
+                FROM (
+                """ + BASE_SELECT + """
+                    WHERE owner_id = ?
+                       OR EXISTS (
+                           SELECT 1 FROM experiment_members em
+                           WHERE em.experiment_id = vw_experiment_summary.id AND em.user_id = ?
+                       )
+                ) summary
+                ORDER BY summary.updated_at DESC, summary.id DESC
                 """;
         List<Experiment> list = new ArrayList<>();
 
@@ -44,7 +49,9 @@ public class ExperimentDao {
 
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    list.add(mapExperiment(rs));
+                    Experiment experiment = mapExperiment(rs);
+                    experiment.setCompletedRunCount(rs.getInt("completed_run_count"));
+                    list.add(experiment);
                 }
             }
             return list;

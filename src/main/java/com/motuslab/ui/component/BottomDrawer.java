@@ -1,8 +1,10 @@
 package com.motuslab.ui.component;
 
+import com.motuslab.model.Experiment;
 import com.motuslab.model.RunParameterSnapshot;
 import com.motuslab.model.RunSample;
 import com.motuslab.model.RunStatusHistory;
+import com.motuslab.model.SimulationRun;
 import com.motuslab.ui.UiHelper;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
@@ -32,7 +34,7 @@ public class BottomDrawer extends VBox {
     private final TableView<RunSample> sampleTable = new TableView<>();
     private final TableView<RunParameterSnapshot> snapshotTable = new TableView<>();
     private final TableView<RunStatusHistory> historyTable = new TableView<>();
-    private final Label rowCountLabel = new Label("0 örnek");
+    private final Label runContextLabel = new Label("Çalıştırma seçilmedi");
 
     public BottomDrawer(Runnable onClose) {
         getStyleClass().addAll("ml-island", "ml-bottom-drawer");
@@ -43,7 +45,11 @@ public class BottomDrawer extends VBox {
         Label title = new Label("VERİ & DENETİM");
         title.getStyleClass().add("ml-inspector-kicker");
 
-        rowCountLabel.getStyleClass().addAll("ml-mono", "ml-text-muted");
+        runContextLabel.getStyleClass().addAll("ml-mono", "ml-text-muted");
+        runContextLabel.setMinWidth(0);
+        Tooltip contextTooltip = new Tooltip();
+        contextTooltip.textProperty().bind(runContextLabel.textProperty());
+        runContextLabel.setTooltip(contextTooltip);
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -54,7 +60,7 @@ public class BottomDrawer extends VBox {
         closeBtn.setTooltip(new Tooltip("Paneli Gizle (Ctrl+J)"));
         closeBtn.setOnAction(e -> onClose.run());
 
-        HBox header = new HBox(8, title, rowCountLabel, spacer, closeBtn);
+        HBox header = new HBox(8, title, runContextLabel, spacer, closeBtn);
         header.setAlignment(Pos.CENTER_LEFT);
         header.getStyleClass().add("ml-panel-header");
 
@@ -121,22 +127,36 @@ public class BottomDrawer extends VBox {
     }
 
     public void setRunData(
+            Experiment experiment,
+            SimulationRun run,
             List<RunSample> samples,
             List<RunParameterSnapshot> snapshots,
             List<RunStatusHistory> history
     ) {
-        List<RunSample> sList = samples != null ? samples : List.of();
-        List<RunParameterSnapshot> pList = snapshots != null ? snapshots : List.of();
-        List<RunStatusHistory> hList = history != null ? history : List.of();
+        sampleTable.setItems(FXCollections.observableArrayList(samples));
+        snapshotTable.setItems(FXCollections.observableArrayList(snapshots));
+        historyTable.setItems(FXCollections.observableArrayList(history));
+        setRunContext(experiment, run, samples.size() + " örnek");
+    }
 
-        sampleTable.setItems(FXCollections.observableArrayList(sList));
-        snapshotTable.setItems(FXCollections.observableArrayList(pList));
-        historyTable.setItems(FXCollections.observableArrayList(hList));
-        rowCountLabel.setText(sList.size() + " örnek");
+    public void showRunState(Experiment experiment, SimulationRun run, String state) {
+        clearTables();
+        setRunContext(experiment, run, state);
     }
 
     public void clear() {
-        setRunData(List.of(), List.of(), List.of());
+        clearTables();
+        runContextLabel.setText("Çalıştırma seçilmedi");
+    }
+
+    private void clearTables() {
+        sampleTable.setItems(FXCollections.emptyObservableList());
+        snapshotTable.setItems(FXCollections.emptyObservableList());
+        historyTable.setItems(FXCollections.emptyObservableList());
+    }
+
+    private void setRunContext(Experiment experiment, SimulationRun run, String suffix) {
+        runContextLabel.setText(experiment.getTitle() + " · " + run.getDisplayName() + " · " + suffix);
     }
 
     private static <T> TableColumn<T, String> textCol(String title, Function<T, String> mapper) {

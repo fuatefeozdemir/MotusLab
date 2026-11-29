@@ -49,6 +49,7 @@ public class ExperimentDetailPane extends BorderPane {
             Runnable onDeleteExperiment,
             Runnable onOpenComparison,
             Consumer<SimulationRun> onSelectRun,
+            Runnable onModeChanged,
             Runnable onToggleInspector
     ) {
     }
@@ -143,6 +144,7 @@ public class ExperimentDetailPane extends BorderPane {
                 actions.onOpenComparison().run();
                 modeContainer.getChildren().setAll(comparisonView);
             }
+            actions.onModeChanged().run();
         });
     }
 
@@ -150,8 +152,16 @@ public class ExperimentDetailPane extends BorderPane {
         compareModeBtn.setSelected(true);
     }
 
+    public boolean isChartsMode() {
+        return splitPane != null && chartsModeBtn.isSelected();
+    }
+
+    public boolean isPlaybackMode() {
+        return splitPane != null && playbackModeBtn.isSelected();
+    }
+
     public void renderEmpty() {
-        runResultPane.getChildren().clear();
+        playbackPane.stop();
         parameterInputs.clear();
         savedParameterTexts.clear();
         clearFeedback();

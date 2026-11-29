@@ -30,11 +30,28 @@ import java.util.Locale;
 
 public class PlaybackPane extends BorderPane {
 
-    private final Pane canvasHolder = new Pane();
-    private final Canvas canvas = new Canvas();
+    private static final double PAD_LEFT = 56;
+    private static final double PAD_RIGHT = 32;
+    private static final double PAD_TOP = 28;
+    private static final double PAD_BOTTOM = 42;
+    private static final Color TRAVELLED_PATH_COLOR = Color.web("#D71061");
+    private static final Color VELOCITY_COLOR = Color.web("#547D9C");
+    private static final Color BODY_COLOR = Color.web("#7D0140");
+    private static final String NO_RUN_MESSAGE = "Oynatmak için tamamlanmış bir çalıştırma seçin.";
+
+    private final Canvas backgroundCanvas = new Canvas();
+    private final Canvas pathCanvas = new Canvas();
+    private final Canvas motionCanvas = new Canvas();
+    private final List<Canvas> layers = List.of(backgroundCanvas, pathCanvas, motionCanvas);
+    private final Pane canvasHolder = new Pane() {
+        @Override
+        protected void layoutChildren() {
+            resizeCanvases(getWidth(), getHeight());
+        }
+    };
 
     private final Label titleLabel = new Label("Canlı Hareket Sahnesi");
-    private final Label telemetryLabel = new Label("Bir çalıştırma seçin.");
+    private final Label telemetryLabel = new Label(NO_RUN_MESSAGE);
 
     private final Button playPauseBtn = new Button("Oynat", UiHelper.icon(Feather.PLAY, 14, "ml-icon-light"));
     private final Button resetBtn = new Button("", UiHelper.icon(Feather.ROTATE_CCW, 14));
@@ -47,6 +64,10 @@ public class PlaybackPane extends BorderPane {
     private boolean is2D = false;
     private double minX, maxX, minY, maxY;
     private double maxSpeed = 1.0;
+    private double[] screenX = new double[0];
+    private double[] screenY = new double[0];
+    private int drawnPathIndex;
+    private String emptyMessage = NO_RUN_MESSAGE;
 
     private int currentIndex = 0;
     private double simTime = 0.0;
@@ -67,6 +88,7 @@ public class PlaybackPane extends BorderPane {
             double dtSec = (now - lastFrameNs) / 1_000_000_000.0;
             lastFrameNs = now;
 
+            int previousIndex = currentIndex;
             simTime += dtSec * getSpeedMultiplier();
             double endTime = samples.getLast().getTimeSeconds();
             if (simTime >= endTime) {
@@ -79,7 +101,9 @@ public class PlaybackPane extends BorderPane {
                     currentIndex++;
                 }
             }
-            syncScrubberAndDraw();
+            if (currentIndex != previousIndex) {
+                syncScrubberAndDraw();
+            }
         }
     };
 
@@ -101,11 +125,8 @@ public class PlaybackPane extends BorderPane {
 
         // --- Merkez Canvas ---
         canvasHolder.getStyleClass().add("ml-playback-stage");
-        canvasHolder.getChildren().add(canvas);
-        canvas.widthProperty().bind(canvasHolder.widthProperty());
-        canvas.heightProperty().bind(canvasHolder.heightProperty());
-        canvas.widthProperty().addListener((obs, o, n) -> drawFrame());
-        canvas.heightProperty().addListener((obs, o, n) -> drawFrame());
+        layers.forEach(layer -> layer.setManaged(false));
+        canvasHolder.getChildren().addAll(layers);
         setCenter(canvasHolder);
 
         // --- Alt Kontrol Çubuğu ---
@@ -143,22 +164,16 @@ public class PlaybackPane extends BorderPane {
     }
 
     public void load(Experiment experiment, SimulationRun run, List<RunSample> runSamples) {
-        stop();
-        this.samples = runSamples != null ? runSamples : List.of();
-        this.currentIndex = 0;
-        this.simTime = 0.0;
-
-        if (experiment == null || run == null || samples.isEmpty()) {
-            titleLabel.setText("Canlı Hareket Sahnesi");
-            telemetryLabel.setText("Tamamlanmış bir çalıştırma seçin.");
-            playPauseBtn.setDisable(true);
-            resetBtn.setDisable(true);
-            scrubber.setDisable(true);
-            drawFrame();
+        if (experiment == null || run == null || runSamples == null || runSamples.isEmpty()) {
+            clear();
             return;
         }
 
-        this.is2D = "PROJECTILE_2D".equals(experiment.getSimulationTypeCode())
+        stop();
+        samples = runSamples;
+        currentIndex = 0;
+        simTime = samples.getFirst().getTimeSeconds();
+        is2D = "PROJECTILE_2D".equals(experiment.getSimulationTypeCode())
                 || samples.getFirst().getPositionY() != null;
 
         titleLabel.setText(experiment.getTitle() + " — " + run.getDisplayName());
@@ -167,10 +182,32 @@ public class PlaybackPane extends BorderPane {
         playPauseBtn.setDisable(samples.size() < 2);
         resetBtn.setDisable(samples.size() < 2);
         scrubber.setDisable(samples.size() < 2);
-        scrubber.setMin(0);
+        updatingSlider = true;
         scrubber.setMax(Math.max(1, samples.size() - 1));
+        scrubber.setValue(0);
+        updatingSlider = false;
+        redrawLayers();
+    }
 
-        syncScrubberAndDraw();
+    public void showMessage(String message) {
+        if (samples.isEmpty() && emptyMessage.equals(message)) {
+            return;
+        }
+        stop();
+        samples = List.of();
+        currentIndex = 0;
+        emptyMessage = message;
+        titleLabel.setText("Canlı Hareket Sahnesi");
+        telemetryLabel.setText(message);
+        playPauseBtn.setDisable(true);
+        resetBtn.setDisable(true);
+        scrubber.setDisable(true);
+        scrubber.setValue(0);
+        redrawLayers();
+    }
+
+    public void clear() {
+        showMessage(NO_RUN_MESSAGE);
     }
 
     public void stop() {
@@ -184,6 +221,7 @@ public class PlaybackPane extends BorderPane {
             if (currentIndex >= samples.size() - 1) {
                 currentIndex = 0;
                 simTime = samples.getFirst().getTimeSeconds();
+                syncScrubberAndDraw();
             }
             playing = true;
             lastFrameNs = 0L;
@@ -256,74 +294,125 @@ public class PlaybackPane extends BorderPane {
         drawFrame();
     }
 
-    private void drawFrame() {
-        double w = canvas.getWidth();
-        double h = canvas.getHeight();
-        if (w <= 10 || h <= 10) {
+    private void resizeCanvases(double width, double height) {
+        if (backgroundCanvas.getWidth() == width && backgroundCanvas.getHeight() == height) {
+            return;
+        }
+        for (Canvas layer : layers) {
+            layer.setWidth(width);
+            layer.setHeight(height);
+        }
+        redrawLayers();
+    }
+
+    private void redrawLayers() {
+        double width = backgroundCanvas.getWidth();
+        double height = backgroundCanvas.getHeight();
+        if (screenX.length != samples.size()) {
+            screenX = new double[samples.size()];
+            screenY = new double[samples.size()];
+        }
+
+        pathCanvas.getGraphicsContext2D().clearRect(0, 0, width, height);
+        drawnPathIndex = 0;
+        if (width <= 10 || height <= 10) {
             return;
         }
 
-        GraphicsContext gc = canvas.getGraphicsContext2D();
+        GraphicsContext gc = backgroundCanvas.getGraphicsContext2D();
         gc.setFill(Color.web("#FCFBF9"));
-        gc.fillRect(0, 0, w, h);
+        gc.fillRect(0, 0, width, height);
 
         if (samples.isEmpty()) {
             gc.setFill(Color.web("#99929A"));
             gc.setFont(Font.font("Inter", 13));
-            gc.fillText("Oynatmak için tamamlanmış bir çalıştırma seçin.", 24, 36);
-            return;
+            gc.fillText(emptyMessage, 24, 36);
+        } else {
+            double plotW = Math.max(10, width - PAD_LEFT - PAD_RIGHT);
+            double plotH = Math.max(10, height - PAD_TOP - PAD_BOTTOM);
+            drawBackground(gc, plotW, plotH);
         }
+        drawFrame();
+    }
 
-        double padL = 56, padR = 32, padT = 28, padB = 42;
-        double plotW = Math.max(10, w - padL - padR);
-        double plotH = Math.max(10, h - padT - padB);
-
-        // --- Grid ---
+    private void drawBackground(GraphicsContext gc, double plotW, double plotH) {
         gc.setStroke(Color.rgb(32, 45, 62, 0.08));
         gc.setLineWidth(1.0);
         int gridLines = 5;
         for (int i = 0; i <= gridLines; i++) {
-            double gx = padL + (plotW * i) / gridLines;
-            double gy = padT + (plotH * i) / gridLines;
-            gc.strokeLine(gx, padT, gx, padT + plotH);
-            gc.strokeLine(padL, gy, padL + plotW, gy);
+            double gx = PAD_LEFT + (plotW * i) / gridLines;
+            double gy = PAD_TOP + (plotH * i) / gridLines;
+            gc.strokeLine(gx, PAD_TOP, gx, PAD_TOP + plotH);
+            gc.strokeLine(PAD_LEFT, gy, PAD_LEFT + plotW, gy);
         }
 
-        // --- Eksenler ---
         gc.setStroke(Color.web("#DDD5D1"));
         gc.setLineWidth(1.2);
-        gc.strokeRect(padL, padT, plotW, plotH);
+        gc.strokeRect(PAD_LEFT, PAD_TOP, plotW, plotH);
 
-        // --- Tam Yörünge (Soluk) ---
         gc.setStroke(Color.rgb(215, 16, 97, 0.22));
         gc.setLineWidth(1.6);
         gc.beginPath();
         for (int i = 0; i < samples.size(); i++) {
-            RunSample s = samples.get(i);
-            double px = mapX(s.getPositionX(), padL, plotW);
-            double py = mapY(is2D && s.getPositionY() != null ? s.getPositionY() : 0.0, padT, plotH);
-            if (i == 0) gc.moveTo(px, py);
-            else gc.lineTo(px, py);
+            RunSample sample = samples.get(i);
+            screenX[i] = mapX(sample.getPositionX(), plotW);
+            screenY[i] = mapY(is2D && sample.getPositionY() != null ? sample.getPositionY() : 0.0, plotH);
+            if (i == 0) {
+                gc.moveTo(screenX[i], screenY[i]);
+            } else {
+                gc.lineTo(screenX[i], screenY[i]);
+            }
         }
         gc.stroke();
 
-        // --- Kat Edilen Yol ---
-        gc.setStroke(Color.web("#D71061"));
+        gc.setFill(Color.web("#706A75"));
+        gc.setFont(Font.font("JetBrains Mono", 11));
+        gc.fillText(String.format(Locale.US, "x: %.1f m", minX), PAD_LEFT, PAD_TOP + plotH + 18);
+        gc.fillText(String.format(Locale.US, "%.1f m", maxX), PAD_LEFT + plotW - 48, PAD_TOP + plotH + 18);
+        if (is2D) {
+            gc.fillText(String.format(Locale.US, "%.1f m", maxY), 6, PAD_TOP + 10);
+            gc.fillText(String.format(Locale.US, "%.1f m", minY), 6, PAD_TOP + plotH);
+        }
+    }
+
+    private void drawTravelledPath() {
+        GraphicsContext gc = pathCanvas.getGraphicsContext2D();
+        if (currentIndex < drawnPathIndex) {
+            gc.clearRect(0, 0, pathCanvas.getWidth(), pathCanvas.getHeight());
+            drawnPathIndex = 0;
+        }
+        if (currentIndex == drawnPathIndex) {
+            return;
+        }
+
+        gc.setStroke(TRAVELLED_PATH_COLOR);
         gc.setLineWidth(2.4);
         gc.beginPath();
-        for (int i = 0; i <= currentIndex; i++) {
-            RunSample s = samples.get(i);
-            double px = mapX(s.getPositionX(), padL, plotW);
-            double py = mapY(is2D && s.getPositionY() != null ? s.getPositionY() : 0.0, padT, plotH);
-            if (i == 0) gc.moveTo(px, py);
-            else gc.lineTo(px, py);
+        gc.moveTo(screenX[drawnPathIndex], screenY[drawnPathIndex]);
+        for (int i = drawnPathIndex + 1; i <= currentIndex; i++) {
+            gc.lineTo(screenX[i], screenY[i]);
         }
         gc.stroke();
+        drawnPathIndex = currentIndex;
+    }
 
-        // --- Aktif Cisim ve Hız Vektörü ---
+    private void drawFrame() {
+        double width = motionCanvas.getWidth();
+        double height = motionCanvas.getHeight();
+        if (width <= 10 || height <= 10) {
+            return;
+        }
+
+        GraphicsContext gc = motionCanvas.getGraphicsContext2D();
+        gc.clearRect(0, 0, width, height);
+        if (samples.isEmpty()) {
+            return;
+        }
+
+        drawTravelledPath();
         RunSample cur = samples.get(currentIndex);
-        double cx = mapX(cur.getPositionX(), padL, plotW);
-        double cy = mapY(is2D && cur.getPositionY() != null ? cur.getPositionY() : 0.0, padT, plotH);
+        double cx = screenX[currentIndex];
+        double cy = screenY[currentIndex];
 
         double vx = cur.getVelocityX();
         double vy = is2D && cur.getVelocityY() != null ? cur.getVelocityY() : 0.0;
@@ -331,25 +420,15 @@ public class PlaybackPane extends BorderPane {
         double tx = cx + vx * vecScale;
         double ty = cy - vy * vecScale;
 
-        gc.setStroke(Color.web("#547D9C"));
+        gc.setStroke(VELOCITY_COLOR);
         gc.setLineWidth(2.0);
         gc.strokeLine(cx, cy, tx, ty);
 
-        gc.setFill(Color.web("#7D0140"));
+        gc.setFill(BODY_COLOR);
         gc.fillOval(cx - 6, cy - 6, 12, 12);
         gc.setStroke(Color.WHITE);
         gc.setLineWidth(1.5);
         gc.strokeOval(cx - 6, cy - 6, 12, 12);
-
-        // --- Eksen Etiketleri ---
-        gc.setFill(Color.web("#706A75"));
-        gc.setFont(Font.font("JetBrains Mono", 11));
-        gc.fillText(String.format(Locale.US, "x: %.1f m", minX), padL, padT + plotH + 18);
-        gc.fillText(String.format(Locale.US, "%.1f m", maxX), padL + plotW - 48, padT + plotH + 18);
-        if (is2D) {
-            gc.fillText(String.format(Locale.US, "%.1f m", maxY), 6, padT + 10);
-            gc.fillText(String.format(Locale.US, "%.1f m", minY), 6, padT + plotH);
-        }
 
         double speed = Math.hypot(vx, vy);
         if (is2D) {
@@ -364,11 +443,11 @@ public class PlaybackPane extends BorderPane {
         }
     }
 
-    private double mapX(double x, double padL, double plotW) {
-        return padL + ((x - minX) / (maxX - minX)) * plotW;
+    private double mapX(double x, double plotW) {
+        return PAD_LEFT + ((x - minX) / (maxX - minX)) * plotW;
     }
 
-    private double mapY(double y, double padT, double plotH) {
-        return padT + plotH - ((y - minY) / (maxY - minY)) * plotH;
+    private double mapY(double y, double plotH) {
+        return PAD_TOP + plotH - ((y - minY) / (maxY - minY)) * plotH;
     }
 }
