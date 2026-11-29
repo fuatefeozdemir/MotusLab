@@ -50,7 +50,8 @@ public class ExperimentService {
     }
 
     public List<ExperimentParameter> getExperimentParameters(int experimentId) {
-        SessionManager.requireCurrentUser();
+        User currentUser = SessionManager.requireCurrentUser();
+        requireReadAccess(experimentId, currentUser);
         return experimentDao.findParametersByExperimentId(experimentId);
     }
 
@@ -118,6 +119,10 @@ public class ExperimentService {
             validatedValues.put(def.getId(), val);
         }
 
+        if (validatedValues.isEmpty()) {
+            throw new ValidationException("Güncellenecek geçerli parametre bulunamadı.");
+        }
+
         experimentDao.updateParameters(experimentId, experiment.getSimulationTypeId(), validatedValues);
     }
 
@@ -160,6 +165,17 @@ public class ExperimentService {
 
         requireOwnerOrAdmin(experiment, currentUser);
         experimentDao.delete(experimentId);
+    }
+
+    private void requireReadAccess(int experimentId, User user) {
+        Experiment experiment = experimentDao.findById(experimentId)
+                .orElseThrow(() -> new NotFoundException("Deney bulunamadı."));
+        boolean hasAccess = user.isAdmin()
+                || experiment.getOwnerId() == user.getId()
+                || experimentMemberDao.findPermission(experimentId, user.getId()).isPresent();
+        if (!hasAccess) {
+            throw new AuthorizationException("Bu deneyin parametrelerine erişim yetkiniz yok.");
+        }
     }
 
     private void requireOwnerOrAdmin(Experiment experiment, User user) {
