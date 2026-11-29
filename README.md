@@ -108,8 +108,8 @@ MotusLab/
 │   │   │   ├── exception/   # Özel uygulama istisna hiyerarşisi
 │   │   │   ├── model/       # Veritabanı varlık modelleri ve istatistik kayıtları
 │   │   │   ├── service/     # İş kuralları, oturum, yetkilendirme ve CSV dışa aktarma
-│   │   │   ├── simulation/  # Fizik modelleri ve simülasyon motoru
-│   │   │   └── ui/          # JavaFX ekranları, workspace bileşenleri ve diyaloglar
+│   │   │   ├── simulation/  # Simülasyon motoru ve fizik modelleri (model/)
+│   │   │   └── ui/          # JavaFX ekranları (view/), bileşenler (component/) ve diyaloglar (dialog/)
 │   │   └── resources/
 │   │       ├── css/         # motuslab.css tasarım sistemi
 │   │       ├── db/          # motuslab_schema.sql ve motuslab_seed.sql
@@ -144,6 +144,8 @@ db.url=jdbc:postgresql://localhost:5432/motuslab
 db.user=postgres
 db.password=sifreniz
 ```
+
+> **Not:** Uygulama açılışta önce çalışma dizinindeki harici `config.properties` dosyasını, yoksa `src/main/resources/config.properties` dosyasını okur. Parolasız yerel PostgreSQL kurulumlarında `db.password=` boş bırakılabilir.
 
 ### 3. Test ve Çalıştırma
 

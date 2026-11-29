@@ -45,17 +45,17 @@ Bu doküman, **MotusLab – Deney ve Simülasyon Verisi Yönetim Sistemi** proje
 - `config.DatabaseConnection` her ihtiyaç duyulduğunda yeni bir `Connection` üretir; tek bir statik bağlantı uygulama boyunca paylaşılmaz.
 - Tüm DAO metotları bağlantıyı `try-with-resources` bloğunda açıp kapatır ve SQL enjeksiyonuna karşı `PreparedStatement` kullanır.
 - Çok adımlı yazma/silme işlemleri (deney oluşturma, parametre güncelleme, deney silme) `conn.setAutoCommit(false)` ile transaction içinde yürütülür; hata durumunda `rollback` yapılır.
-- Veritabanı bağlantı bilgileri kaynak kodda tutulmaz; `src/main/resources/config.properties` dosyasından okunur. Bu dosya `.gitignore` içinde yer alır; repoda şifresiz `src/main/resources/config.properties.example` şablonu paylaşılır.
+- Veritabanı bağlantı bilgileri kaynak kodda tutulmaz; `DatabaseConnection` lazy (ilk bağlantıda) olarak önce çalışma dizinindeki harici `config.properties` dosyasını, yoksa `src/main/resources/config.properties` dosyasını okur (boş parola desteklenir). Bu dosya `.gitignore` içinde yer alır; repoda şifresiz `src/main/resources/config.properties.example` şablonu paylaşılır.
 
 ### 2.3. Parola, Oturum, Erişim Kontrolü ve Hata Yönetimi
 - **Parola Güvenliği:** Parolalar açık metin olarak saklanmaz; `AuthService` ve `AdminService` içinde BCrypt ile hash'lenir ve doğrulanır. Pasif (`is_active = false`) kullanıcılar doğru parola girse bile giriş yapamaz. Kullanıcılar mevcut şifrelerini doğrulayarak kendi şifrelerini güncelleyebilir.
-- **Oturum ve Erişim Kontrolü:** Aktif kullanıcı bilgisi `service.SessionManager` üzerinden tutulur. Yalnızca yazma değil, `SimulationRunService` içindeki tüm okuma metotları (`getRunsByExperiment`, `getSamplesByRun`, `getMetricsByRun`, `getSnapshotsByRun`, `getStatusHistoryByRun`) da kullanıcının ilgili deneye erişim yetkisini (`ADMIN`, sahip veya üye) servis katmanında doğrular.
+- **Oturum ve Erişim Kontrolü:** Aktif kullanıcı bilgisi `service.SessionManager` içinde `volatile` olarak tutulur (arka plan simülasyon iş parçacıkları için thread görünürlüğü sağlar). Yalnızca yazma değil, `ExperimentService.getExperimentParameters` ve `SimulationRunService` içindeki tüm okuma metotları (`getRunsByExperiment`, `getSamplesByRun`, `getMetricsByRun`, `getSnapshotsByRun`, `getStatusHistoryByRun`) da kullanıcının ilgili deneye erişim yetkisini (`ADMIN`, sahip veya üye) servis katmanında doğrular. `SimulationRunDao`, PostgreSQL stored function hatalarında ham SQL yığınını sızdırmadan yalnızca sunucu hata mesajını (`PSQLException`) kullanıcıya iletir.
 - **Özel İstisna Hiyerarşisi (`exception/`):** Tüm uygulama hataları `MotusLabException` temel sınıfından türer:
-    - `DataAccessException` (JDBC/SQL hataları)
-    - `ValidationException` (geçersiz girdi veya iş kuralı ihlali)
-    - `AuthorizationException` (yetkisiz işlem)
-    - `NotFoundException` (kayıt bulunamadı)
-    - `ExportException` (CSV dışa aktarma hataları)
+  - `DataAccessException` (JDBC/SQL hataları)
+  - `ValidationException` (geçersiz girdi veya iş kuralı ihlali)
+  - `AuthorizationException` (yetkisiz işlem)
+  - `NotFoundException` (kayıt bulunamadı)
+  - `ExportException` (CSV dışa aktarma hataları)
 
 ---
 
@@ -183,20 +183,20 @@ Tüm modeller `PhysicsModel` arayüzünü uygular ve `SimulationEngine` üzerind
 | :--- | :--- |
 | `MainApp` | Uygulama giriş noktası, `StageStyle.UNDECORATED` pencere kurulumu, özel font (`Inter`, `JetBrains Mono`) ve ikon yükleme, `WindowTitleBar` çerçevesi, `AuthView` $\leftrightarrow$ `DashboardView` geçişleri |
 | `UiHelper` | Diyalog ve uyarı pencerelerine ortak CSS/ikon uygulaması, geri bildirim yönetimi ve Ikonli Feather ikon üreticisi |
-| `AuthView` | Animasyonlu mimari grid çizgileri, yukarı süzülen `Canvas` parçacıkları, ikonlu alanlar ve şifre göster/gizle desteğiyle giriş ve kayıt ekranı |
-| `DashboardView` | Solda sabit `NavSidebar` ile 5 ana bölüm (`Genel Bakış`, `Deneylerim`, `Karşılaştırma`, `Arşiv`, `Profil/Yönetim`) ve deney çalışma alanı (`ExperimentDetailPane`) arasında geçiş yapan tek pencereli ana kabuk |
+| `view/AuthView` | Animasyonlu mimari grid çizgileri, yukarı süzülen `Canvas` parçacıkları, ikonlu alanlar ve şifre göster/gizle desteğiyle giriş ve kayıt ekranı |
+| `view/DashboardView` | Solda sabit `NavSidebar` ile 5 ana bölüm (`Genel Bakış`, `Deneyler`, `Karşılaştırma`, `Arşiv`, `Profil/Yönetim`) ve deney çalışma alanı (`ExperimentDetailPane`) arasında geçiş yapan tek pencereli ana kabuk |
+| `view/OverviewView` | Hoş geldin başlığı, özet KPI kartları ve son deneylere hızlı erişim listesi |
+| `view/ExperimentLibraryView` | Kart tabanlı deney kütüphanesi; Türkçe locale destekli arama, sahiplik ve simülasyon türü filtreleriyle hem `Deneyler` hem de `Arşiv` sekmeleri için ortak kullanılır |
+| `view/ComparisonView` | Tam ekran çalıştırma karşılaştırma görünümü: deney ve iki çalıştırma seçimi, üst üste `LineChart` grafikleri ve metrik fark tablosu |
+| `view/ProfileAdminView` | Tüm kullanıcılar için hesap bilgileri, ad soyad güncelleme ve BCrypt doğrulamalı şifre değiştirme; `ADMIN` rolü için ek olarak simülasyon türü bazlı sistem istatistikleri (`GROUP BY`) ve kullanıcı yönetimi tablosu |
 | `component/WindowTitleBar` | Sürüklenebilir özel pencere başlık çubuğu, küçült/büyüt/kapat kontrolleri ve `Screen.getVisualBounds()` tabanlı görev çubuğunu koruyan büyütme mantığı |
 | `component/NavSidebar` | Üstte tam logo (`logo-full.png`), ortada 5 ana navigasyon sekmesi, altta aktif kullanıcı bilgisi ve çıkış aksiyonu |
 | `component/ExperimentDetailPane` | Deney çalışma alanı (Workspace): geri dönüş barı, deney başlığı ve aksiyon menüsü, merkezde `RunResultPane`, sağda sekmeli inspector paneli (`Parametreler` [Slider + Monospace girdi] ve `Geçmiş`) |
-| `view/OverviewView` | Hoş geldin başlığı, özet KPI kartları (toplam/aktif/paylaşılan/arşivlenen deney) ve aktif deneylere hızlı erişim kartları |
-| `view/ExperimentLibraryView` | Kart tabanlı deney kütüphanesi; arama, sahiplik ve simülasyon türü filtreleriyle hem `Deneylerim` hem de `Arşiv` sekmeleri için ortak kullanılır |
-| `view/ComparisonView` | Tam ekran çalıştırma karşılaştırma görünümü: deney ve iki çalıştırma seçimi, üst üste `LineChart` grafikleri ve metrik fark tablosu |
-| `view/ProfileAdminView` | Tüm kullanıcılar için hesap bilgileri, ad soyad güncelleme ve BCrypt doğrulamalı şifre değiştirme; `ADMIN` rolü için ek olarak simülasyon türü bazlı sistem istatistikleri (`GROUP BY`) ve kullanıcı yönetimi tablosu |
-| `RunResultPane` | Seçili çalıştırmanın KPI metrik kartları, `LineChart` grafikleri, parametre snapshot'ı, durum geçmişi, yetkiye göre görünen ad/not düzenleme ve silme kontrolleri ile CSV dışa aktarma |
-| `NewExperimentDialog` | Yeni deney oluşturma (başlık, simülasyon türü ve açıklama) |
-| `EditExperimentDialog` | Deney başlığı ve açıklamasını güncelleme |
-| `ShareExperimentDialog` | Deney üyelerini listeleme, ekleme, yetki değiştirme ve kaldırma |
-| `EditRunDialog` | Çalıştırma adı (`name`) ve notlarını (`notes`) düzenleme |
+| `component/RunResultPane` | Seçili çalıştırmanın KPI metrik kartları, `LineChart` grafikleri, parametre snapshot'ı, durum geçmişi, yetkiye göre görünen ad/not düzenleme ve silme kontrolleri ile CSV dışa aktarma |
+| `dialog/NewExperimentDialog` | Yeni deney oluşturma (başlık, simülasyon türü ve açıklama) |
+| `dialog/EditExperimentDialog` | Deney başlığı ve açıklamasını güncelleme |
+| `dialog/ShareExperimentDialog` | Deney üyelerini listeleme, ekleme, yetki değiştirme ve kaldırma |
+| `dialog/EditRunDialog` | Çalıştırma adı (`name`) ve notlarını (`notes`) düzenleme |
 
 ### 6.2. Tasarım Sistemi ve Görsel Varlıklar
 - **Stil Merkezi (`css/motuslab.css`):** Tüm marka/yüzey/metin renk değişkenleri (`-ml-*`), kontrollü Neo-Glass yüzeyler, Burgundy (`#7D0140`) ana aksiyon ve Magenta (`#D71061`) aktif vurgu hiyerarşisi, `Slider`/`TabPane` stilleri, 8 serilik grafik paleti ve AtlantaFX tema ezmeleri tek dosyada yönetilir; Java sınıflarında inline `setStyle(...)` kullanılmaz.
@@ -261,30 +261,32 @@ MotusLab/
 │   │   │   │   ├── SessionManager.java
 │   │   │   │   └── SimulationRunService.java
 │   │   │   ├── simulation/
-│   │   │   │   ├── ConstantAccelerationModel.java
-│   │   │   │   ├── PhysicsModel.java
-│   │   │   │   ├── Projectile2DModel.java
+│   │   │   │   ├── model/
+│   │   │   │   │   ├── ConstantAccelerationModel.java
+│   │   │   │   │   ├── PhysicsModel.java
+│   │   │   │   │   ├── Projectile2DModel.java
+│   │   │   │   │   └── UniformMotionModel.java
 │   │   │   │   ├── SimulationEngine.java
 │   │   │   │   ├── SimulationResult.java
-│   │   │   │   ├── SimulationSample.java
-│   │   │   │   └── UniformMotionModel.java
+│   │   │   │   └── SimulationSample.java
 │   │   │   └── ui/
 │   │   │       ├── component/
 │   │   │       │   ├── ExperimentDetailPane.java
 │   │   │       │   ├── NavSidebar.java
+│   │   │       │   ├── RunResultPane.java
 │   │   │       │   └── WindowTitleBar.java
+│   │   │       ├── dialog/
+│   │   │       │   ├── EditExperimentDialog.java
+│   │   │       │   ├── EditRunDialog.java
+│   │   │       │   ├── NewExperimentDialog.java
+│   │   │       │   └── ShareExperimentDialog.java
 │   │   │       ├── view/
+│   │   │       │   ├── AuthView.java
 │   │   │       │   ├── ComparisonView.java
+│   │   │       │   ├── DashboardView.java
 │   │   │       │   ├── ExperimentLibraryView.java
 │   │   │       │   ├── OverviewView.java
 │   │   │       │   └── ProfileAdminView.java
-│   │   │       ├── AuthView.java
-│   │   │       ├── DashboardView.java
-│   │   │       ├── EditExperimentDialog.java
-│   │   │       ├── EditRunDialog.java
-│   │   │       ├── NewExperimentDialog.java
-│   │   │       ├── RunResultPane.java
-│   │   │       ├── ShareExperimentDialog.java
 │   │   │       └── UiHelper.java
 │   │   └── resources/
 │   │       ├── config.properties
@@ -309,4 +311,3 @@ MotusLab/
 ├── .gitignore
 ├── pom.xml
 └── README.md
-```
