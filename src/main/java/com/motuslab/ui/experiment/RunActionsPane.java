@@ -1,4 +1,4 @@
-package com.motuslab.ui.component;
+package com.motuslab.ui.experiment;
 
 import com.motuslab.model.Experiment;
 import com.motuslab.model.RunMetric;
@@ -9,7 +9,7 @@ import com.motuslab.service.CsvExportService;
 import com.motuslab.service.SimulationRunService;
 import com.motuslab.ui.UiHelper;
 import com.motuslab.ui.UiTasks;
-import com.motuslab.ui.dialog.EditRunDialog;
+
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.MenuButton;
@@ -17,6 +17,7 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.stage.FileChooser;
+
 import org.kordamp.ikonli.feather.Feather;
 
 import java.io.File;
@@ -33,7 +34,7 @@ import static com.motuslab.ui.I18n.message;
 import static com.motuslab.ui.I18n.runName;
 import static com.motuslab.ui.I18n.tr;
 
-public final class RunActionsPane extends HBox {
+final class RunActionsPane extends HBox {
 
     private record Selection(Experiment experiment, SimulationRun run) {}
 

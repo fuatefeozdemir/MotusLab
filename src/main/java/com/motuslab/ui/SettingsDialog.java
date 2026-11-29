@@ -1,11 +1,10 @@
-package com.motuslab.ui.dialog;
+package com.motuslab.ui;
 
-import com.motuslab.service.AppPreferences;
 import com.motuslab.service.AppPreferences.Language;
 import com.motuslab.service.AppPreferences.PlaybackSpeed;
 import com.motuslab.service.AppPreferences.Theme;
-import com.motuslab.ui.UiHelper;
-import com.motuslab.ui.UiTheme;
+import com.motuslab.service.AppPreferences;
+
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;

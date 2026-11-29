@@ -6,6 +6,8 @@ import java.util.prefs.Preferences;
 
 public final class AppPreferences {
 
+    private static final String PREFERENCES_PATH = "/com/motuslab/service/desktop";
+
     public enum Theme { LIGHT, DARK }
     public enum Language { TR, EN }
 
@@ -29,7 +31,7 @@ public final class AppPreferences {
     private final Preferences store;
 
     public AppPreferences() {
-        this(Preferences.userNodeForPackage(AppPreferences.class).node("desktop"));
+        this(Preferences.userRoot().node(PREFERENCES_PATH));
     }
 
     public AppPreferences(Preferences store) {

@@ -1,12 +1,14 @@
-package com.motuslab.ui.component;
+package com.motuslab.ui.workbench;
 
 import com.motuslab.ui.UiHelper;
+
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+
 import org.kordamp.ikonli.feather.Feather;
 import org.kordamp.ikonli.javafx.FontIcon;
 
@@ -17,7 +19,7 @@ import java.util.function.Consumer;
 import static com.motuslab.ui.I18n.bind;
 import static com.motuslab.ui.I18n.localized;
 
-public class ActivityBar extends VBox {
+class ActivityBar extends VBox {
 
     public enum Item {
         EXPLORER,

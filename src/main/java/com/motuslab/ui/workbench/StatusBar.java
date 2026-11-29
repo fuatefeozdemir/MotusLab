@@ -1,12 +1,12 @@
-package com.motuslab.ui.component;
+package com.motuslab.ui.workbench;
 
 import javafx.geometry.Pos;
-
-import java.util.function.Supplier;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+
+import java.util.function.Supplier;
 
 import static com.motuslab.ui.I18n.bind;
 import static com.motuslab.ui.I18n.localized;

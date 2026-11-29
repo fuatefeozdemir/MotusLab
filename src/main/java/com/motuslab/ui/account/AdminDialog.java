@@ -1,9 +1,9 @@
-package com.motuslab.ui.dialog;
+package com.motuslab.ui.account;
 
 import com.motuslab.model.User;
 import com.motuslab.service.AdminService;
 import com.motuslab.ui.UiHelper;
-import com.motuslab.ui.view.AdminView;
+
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Dialog;
 import javafx.stage.Window;

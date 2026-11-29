@@ -1,4 +1,4 @@
-package com.motuslab.ui.component;
+package com.motuslab.ui.experiment;
 
 import com.motuslab.model.Experiment;
 import com.motuslab.model.RunMetric;
@@ -6,6 +6,7 @@ import com.motuslab.model.RunSample;
 import com.motuslab.model.SimulationRun;
 import com.motuslab.ui.UiHelper;
 import com.motuslab.ui.UiTasks;
+
 import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -19,6 +20,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+
 import org.kordamp.ikonli.feather.Feather;
 
 import java.util.ArrayList;
@@ -33,7 +35,7 @@ import static com.motuslab.ui.I18n.message;
 import static com.motuslab.ui.I18n.tr;
 import static com.motuslab.ui.I18n.translateCode;
 
-public class RunResultPane extends VBox {
+class RunResultPane extends VBox {
 
     private static final int MAX_CHART_POINTS = 500;
     private static final double METRIC_GAP = 12;

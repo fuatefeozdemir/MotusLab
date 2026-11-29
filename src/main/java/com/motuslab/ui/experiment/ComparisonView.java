@@ -1,4 +1,4 @@
-package com.motuslab.ui.view;
+package com.motuslab.ui.experiment;
 
 import com.motuslab.model.Experiment;
 import com.motuslab.model.RunMetric;
@@ -8,8 +8,9 @@ import com.motuslab.model.SimulationRun;
 import com.motuslab.service.SimulationRunService;
 import com.motuslab.ui.UiHelper;
 import com.motuslab.ui.UiTasks;
-import javafx.concurrent.Task;
+
 import javafx.collections.FXCollections;
+import javafx.concurrent.Task;
 import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
 import javafx.geometry.VPos;
@@ -30,27 +31,28 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+
 import org.kordamp.ikonli.feather.Feather;
 
-import java.util.function.Supplier;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Supplier;
 import java.util.function.ToDoubleFunction;
 
 import static com.motuslab.ui.I18n.bind;
 import static com.motuslab.ui.I18n.dateFormat;
+import static com.motuslab.ui.I18n.locale;
 import static com.motuslab.ui.I18n.localized;
 import static com.motuslab.ui.I18n.message;
 import static com.motuslab.ui.I18n.runName;
 import static com.motuslab.ui.I18n.tr;
 import static com.motuslab.ui.I18n.translateCode;
-import static com.motuslab.ui.I18n.locale;
 
-public class ComparisonView extends ScrollPane {
+class ComparisonView extends ScrollPane {
 
     private static final int MAX_CHART_POINTS = 500;
     private static final double SELECTOR_WIDTH = 180;

@@ -1,4 +1,4 @@
-package com.motuslab.ui.component;
+package com.motuslab.ui.workbench;
 
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -22,7 +22,7 @@ import java.util.Locale;
 import static com.motuslab.ui.I18n.bind;
 import static com.motuslab.ui.I18n.localized;
 
-public final class CommandPalette extends StackPane {
+final class CommandPalette extends StackPane {
 
     public record Entry(String title, String category, Runnable action) {}
 

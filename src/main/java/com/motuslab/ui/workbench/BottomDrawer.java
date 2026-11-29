@@ -1,4 +1,4 @@
-package com.motuslab.ui.component;
+package com.motuslab.ui.workbench;
 
 import com.motuslab.model.Experiment;
 import com.motuslab.model.RunParameterSnapshot;
@@ -6,6 +6,7 @@ import com.motuslab.model.RunSample;
 import com.motuslab.model.RunStatusHistory;
 import com.motuslab.model.SimulationRun;
 import com.motuslab.ui.UiHelper;
+
 import javafx.collections.FXCollections;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -25,12 +26,13 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+
 import org.kordamp.ikonli.feather.Feather;
 
-import java.util.function.Supplier;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import static com.motuslab.ui.I18n.bind;

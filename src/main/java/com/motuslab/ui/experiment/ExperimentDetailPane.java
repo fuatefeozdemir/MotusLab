@@ -1,13 +1,12 @@
-package com.motuslab.ui.component;
+package com.motuslab.ui.experiment;
 
 import com.motuslab.model.Experiment;
 import com.motuslab.model.ExperimentParameter;
 import com.motuslab.model.SimulationRun;
 import com.motuslab.ui.UiHelper;
-import com.motuslab.ui.view.ComparisonView;
-import javafx.beans.binding.Bindings;
+import com.motuslab.ui.experiment.ExperimentWorkspace.Mode;
+
 import javafx.collections.FXCollections;
-import javafx.css.PseudoClass;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.geometry.VPos;
@@ -20,9 +19,7 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SeparatorMenuItem;
-import javafx.scene.control.Slider;
 import javafx.scene.control.SplitPane;
-import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyEvent;
@@ -33,26 +30,22 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+
 import org.kordamp.ikonli.feather.Feather;
 
-import java.util.function.Supplier;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import static com.motuslab.ui.I18n.bind;
 import static com.motuslab.ui.I18n.dateFormat;
 import static com.motuslab.ui.I18n.localized;
-import static com.motuslab.ui.I18n.observe;
 import static com.motuslab.ui.I18n.runName;
 import static com.motuslab.ui.I18n.tr;
 import static com.motuslab.ui.I18n.translateCode;
 
-public class ExperimentDetailPane extends BorderPane {
-
-    public enum Mode { CHARTS, PLAYBACK, COMPARISON }
+class ExperimentDetailPane extends BorderPane {
 
     public record Actions(
             Runnable onRunSimulation,
@@ -69,8 +62,6 @@ public class ExperimentDetailPane extends BorderPane {
     ) {
     }
 
-    private static final PseudoClass MODIFIED = PseudoClass.getPseudoClass("modified");
-    private static final PseudoClass INVALID = PseudoClass.getPseudoClass("invalid");
     private static final String RUNNING_MESSAGE = "simulation.running";
     private static final String SAVING_MESSAGE = "parameters.saving";
 
@@ -84,12 +75,6 @@ public class ExperimentDetailPane extends BorderPane {
     private final Label feedbackLabel = new Label();
     private final ProgressIndicator statusProgress = new ProgressIndicator();
     private final HBox feedbackRow = new HBox(8, statusProgress, feedbackLabel);
-    private final Label unsavedLabel = localized(new Label(), "ui.unsavedChanges");
-    private final Map<Integer, ParameterInput> parameterInputs = new LinkedHashMap<>();
-    private final Map<Integer, String> savedParameterTexts = new LinkedHashMap<>();
-
-    private record ParameterInput(ExperimentParameter parameter, TextField field, VBox row, Label error) {}
-
     private final ToggleButton chartsModeBtn = localized(new ToggleButton("", UiHelper.icon(Feather.TRENDING_UP, 13)), "mode.charts");
     private final ToggleButton playbackModeBtn = localized(new ToggleButton("", UiHelper.icon(Feather.PLAY_CIRCLE, 13)), "mode.playback");
     private final ToggleButton compareModeBtn = localized(new ToggleButton("", UiHelper.icon(Feather.GIT_MERGE, 13)), "mode.compare");
@@ -100,17 +85,14 @@ public class ExperimentDetailPane extends BorderPane {
     private ScrollPane chartsScroll;
 
     private SplitPane splitPane;
-    private VBox inspectorPane;
+    private ExperimentParameterEditor parameterEditor;
     private boolean inspectorVisible = true;
     private static final double DEFAULT_INSPECTOR_DIVIDER = 0.74;
     private double lastInspectorDivider = DEFAULT_INSPECTOR_DIVIDER;
 
     private Button runSimButton;
-    private Button saveBtn;
-    private Button revertBtn;
     private boolean running;
     private boolean savingParameters;
-    private boolean parametersValid = true;
     private boolean updatingRunSelector = false;
 
     public ExperimentDetailPane(
@@ -125,7 +107,6 @@ public class ExperimentDetailPane extends BorderPane {
         this.playbackPane = playbackPane;
         this.comparisonView = comparisonView;
         this.actions = actions;
-        observe(this, this::refreshParameterState);
 
         feedbackLabel.setMinWidth(0);
         feedbackLabel.setMaxWidth(Double.MAX_VALUE);
@@ -147,9 +128,6 @@ public class ExperimentDetailPane extends BorderPane {
         focusModeBtn.getStyleClass().add("ml-mode-btn");
         focusModeBtn.setTooltip(localized(new Tooltip(), "ui.focusModeEscToExit"));
         focusModeBtn.setOnAction(event -> actions.onToggleFocusMode().run());
-
-        unsavedLabel.getStyleClass().add("ml-unsaved-indicator");
-        setUnsavedVisible(false);
 
         configureRunSelector();
         configureModeToggle();
@@ -247,20 +225,14 @@ public class ExperimentDetailPane extends BorderPane {
 
     public void renderEmpty() {
         playbackPane.stop();
-        parameterInputs.clear();
-        savedParameterTexts.clear();
         running = false;
         savingParameters = false;
         statusProgress.setVisible(false);
         clearFeedback();
-        setUnsavedVisible(false);
         setCenter(null);
         splitPane = null;
-        inspectorPane = null;
-        saveBtn = null;
-        revertBtn = null;
+        parameterEditor = null;
         runSimButton = null;
-        parametersValid = true;
     }
 
     public void showWorkspaceMessage(Supplier<String> message) {
@@ -275,11 +247,7 @@ public class ExperimentDetailPane extends BorderPane {
     }
 
     public void renderExperiment(Experiment experiment, String permission, List<ExperimentParameter> params) {
-        parameterInputs.clear();
         clearFeedback();
-        setUnsavedVisible(false);
-        saveBtn = null;
-        revertBtn = null;
         runSimButton = null;
 
         boolean isArchived = experiment.isArchived();
@@ -379,15 +347,17 @@ public class ExperimentDetailPane extends BorderPane {
         mainArea.getStyleClass().add("ml-island");
 
         // --- Sağ Inspector (Sadece Parametreler) ---
-        inspectorPane = buildParamsInspector(params, canEdit);
-        markParametersSaved();
+        parameterEditor = new ExperimentParameterEditor(params, canEdit,
+                actions.onToggleInspector(), actions.onSaveParameters(), this::updateRunAction);
+        parameterEditor.setSaving(savingParameters);
+        parameterEditor.markParametersSaved(parameterEditor.getParameterTexts());
 
         splitPane = new SplitPane();
         splitPane.getStyleClass().add("ml-workbench-split");
-        SplitPane.setResizableWithParent(inspectorPane, false);
+        SplitPane.setResizableWithParent(parameterEditor, false);
 
         if (inspectorVisible) {
-            splitPane.getItems().setAll(mainArea, inspectorPane);
+            splitPane.getItems().setAll(mainArea, parameterEditor);
             splitPane.setDividerPositions(lastInspectorDivider);
         } else {
             splitPane.getItems().setAll(mainArea);
@@ -397,7 +367,7 @@ public class ExperimentDetailPane extends BorderPane {
     }
 
     public boolean toggleInspector() {
-        if (splitPane == null || inspectorPane == null) {
+        if (splitPane == null || parameterEditor == null) {
             inspectorVisible = !inspectorVisible;
             return inspectorVisible;
         }
@@ -406,10 +376,10 @@ public class ExperimentDetailPane extends BorderPane {
             if (pos.length > 0) {
                 lastInspectorDivider = pos[0];
             }
-            splitPane.getItems().remove(inspectorPane);
+            splitPane.getItems().remove(parameterEditor);
             inspectorVisible = false;
         } else {
-            splitPane.getItems().add(inspectorPane);
+            splitPane.getItems().add(parameterEditor);
             splitPane.setDividerPositions(lastInspectorDivider);
             inspectorVisible = true;
         }
@@ -431,109 +401,6 @@ public class ExperimentDetailPane extends BorderPane {
         if (splitPane != null && inspectorVisible) {
             splitPane.setDividerPositions(lastInspectorDivider);
         }
-    }
-
-    public void markParametersSaved() {
-        markParametersSaved(getParameterTexts());
-    }
-
-    public void markParametersSaved(Map<Integer, String> submittedTexts) {
-        savedParameterTexts.clear();
-        savedParameterTexts.putAll(submittedTexts);
-        refreshParameterState();
-    }
-
-    public Map<Integer, String> getParameterTexts() {
-        Map<Integer, String> texts = new LinkedHashMap<>();
-        parameterInputs.forEach((id, input) -> texts.put(id, input.field().getText()));
-        return texts;
-    }
-
-    public Map<Integer, String> getParameterDraft() {
-        Map<Integer, String> draft = new LinkedHashMap<>();
-        parameterInputs.forEach((id, input) -> {
-            String text = input.field().getText();
-            if (input.field().isEditable() && isParameterChanged(id, text)) {
-                draft.put(id, text);
-            }
-        });
-        return draft;
-    }
-
-    public void restoreParameterDraft(Map<Integer, String> draft) {
-        draft.forEach((id, text) -> {
-            ParameterInput input = parameterInputs.get(id);
-            if (input != null && input.field().isEditable()) {
-                input.field().setText(text);
-            }
-        });
-    }
-
-    private void setUnsavedVisible(boolean visible) {
-        unsavedLabel.setVisible(visible);
-        unsavedLabel.setManaged(visible);
-    }
-
-    private boolean isParameterChanged(int id, String text) {
-        String saved = savedParameterTexts.get(id);
-        return saved != null && !saved.equals(text) && parseParameterValue(text) != parseParameterValue(saved);
-    }
-
-    private void refreshParameterState() {
-        boolean changed = false;
-        parametersValid = true;
-        for (var entry : parameterInputs.entrySet()) {
-            ParameterInput input = entry.getValue();
-            if (!input.field().isEditable()) {
-                continue;
-            }
-            String text = input.field().getText();
-            boolean modified = isParameterChanged(entry.getKey(), text);
-            String problem = validateParameterValue(input.parameter(), parseParameterValue(text));
-            input.row().pseudoClassStateChanged(MODIFIED, modified);
-            input.field().pseudoClassStateChanged(INVALID, problem != null);
-            input.error().setText(problem);
-            input.error().setVisible(problem != null);
-            changed |= modified;
-            parametersValid &= problem == null;
-        }
-        setUnsavedVisible(changed);
-        updateParameterActions();
-    }
-
-    private void revertParameters() {
-        restoreParameterDraft(savedParameterTexts);
-    }
-
-    private static double parseParameterValue(String text) {
-        if (text == null) {
-            return Double.NaN;
-        }
-        try {
-            return Double.parseDouble(text.trim().replace(',', '.'));
-        } catch (NumberFormatException ex) {
-            return Double.NaN;
-        }
-    }
-
-    private static String validateParameterValue(ExperimentParameter parameter, double value) {
-        if (!Double.isFinite(value)) {
-            return tr("parameter.invalidNumber");
-        }
-        Double min = parameter.getMinValue();
-        Double max = parameter.getMaxValue();
-        String unit = parameter.getUnit();
-        String suffix = unit == null || unit.isBlank() ? "" : " " + unit;
-        if (min != null && max != null && (value < min || value > max)) {
-            return tr("parameter.range", min, max + suffix);
-        }
-        if (min != null && value < min) {
-            return tr("parameter.minimum", min + suffix);
-        }
-        if (max != null && value > max) {
-            return tr("parameter.maximum", max + suffix);
-        }
-        return null;
     }
 
     private MenuButton buildMoreMenu(boolean canEdit, boolean isOwner, boolean isArchived) {
@@ -566,154 +433,6 @@ public class ExperimentDetailPane extends BorderPane {
         return menu.getItems().isEmpty() ? null : menu;
     }
 
-    private VBox buildParamsInspector(List<ExperimentParameter> params, boolean canEdit) {
-        Label kicker = localized(new Label(), "inspector.title");
-        kicker.getStyleClass().add("ml-inspector-kicker");
-
-        Region spHeader = new Region();
-        HBox.setHgrow(spHeader, Priority.ALWAYS);
-
-        Button closeBtn = new Button("", UiHelper.icon(Feather.X, 14));
-        closeBtn.getStyleClass().add("ml-icon-btn");
-        closeBtn.setFocusTraversable(false);
-        closeBtn.setTooltip(localized(new Tooltip(), "ui.hidePanelCtrli"));
-        closeBtn.setOnAction(e -> actions.onToggleInspector().run());
-
-        HBox header = new HBox(8, kicker, spHeader, closeBtn);
-        header.setAlignment(Pos.CENTER_LEFT);
-        header.getStyleClass().add("ml-panel-header");
-
-        VBox listBox = new VBox(12);
-        listBox.setPadding(new Insets(12, 10, 12, 10));
-
-        for (ExperimentParameter param : params) {
-            Label nameLabel = new Label();
-            bind(nameLabel.textProperty(), () -> translateCode("parameter", param.getParameterCode(), param.getParameterName()));
-            nameLabel.getStyleClass().add("ml-text-bold");
-            nameLabel.setWrapText(true);
-            nameLabel.setMinWidth(0);
-            nameLabel.setMaxWidth(Double.MAX_VALUE);
-            HBox.setHgrow(nameLabel, Priority.ALWAYS);
-
-            Label unitLabel = new Label(param.getUnit() != null && !param.getUnit().isBlank() ? param.getUnit() : "");
-            unitLabel.getStyleClass().addAll("ml-text-muted", "ml-mono");
-            unitLabel.setManaged(!unitLabel.getText().isEmpty());
-
-            TextField valueField = new TextField(String.valueOf(param.getValue()));
-            valueField.getStyleClass().add("ml-mono");
-            valueField.setPrefWidth(88);
-            valueField.setMinWidth(64);
-            valueField.setAlignment(Pos.CENTER_RIGHT);
-            valueField.setEditable(canEdit);
-            nameLabel.setLabelFor(valueField);
-
-            HBox topRow = new HBox(6, nameLabel, unitLabel, valueField);
-            topRow.setAlignment(Pos.CENTER_LEFT);
-            if (canEdit) {
-                Button defaultBtn = new Button("", UiHelper.icon(Feather.ROTATE_CCW, 13));
-                defaultBtn.getStyleClass().addAll("ml-icon-btn", "ml-param-reset");
-                defaultBtn.setTooltip(localized(new Tooltip(), "parameter.reset"));
-                bind(defaultBtn.accessibleTextProperty(), () -> tr("parameter.resetFor",
-                        translateCode("parameter", param.getParameterCode(), param.getParameterName())));
-                defaultBtn.setOnAction(e -> {
-                    valueField.requestFocus();
-                    valueField.setText(Double.toString(param.getDefaultValue()));
-                });
-                defaultBtn.visibleProperty().bind(Bindings.createBooleanBinding(
-                        () -> parseParameterValue(valueField.getText()) != param.getDefaultValue(),
-                        valueField.textProperty()));
-                topRow.getChildren().add(defaultBtn);
-            }
-
-            VBox itemBox = new VBox(6, topRow);
-            itemBox.getStyleClass().add("ml-param-row");
-            Label errorLabel = new Label();
-            errorLabel.getStyleClass().addAll("ml-feedback-error", "ml-param-error");
-            errorLabel.setWrapText(true);
-            errorLabel.setVisible(false);
-            errorLabel.managedProperty().bind(errorLabel.visibleProperty());
-
-            Double min = param.getMinValue();
-            Double max = param.getMaxValue();
-            if (min != null && max != null && max > min) {
-                double clamped = Math.max(min, Math.min(max, param.getValue()));
-                Slider slider = new Slider(min, max, clamped);
-                slider.setDisable(!canEdit);
-
-                boolean[] syncing = {false};
-                slider.valueProperty().addListener((obs, oldV, newV) -> {
-                    if (!syncing[0]) {
-                        syncing[0] = true;
-                        valueField.setText(formatSliderValue(newV.doubleValue(), min, max));
-                        syncing[0] = false;
-                    }
-                });
-                valueField.textProperty().addListener((obs, oldV, newV) -> {
-                    if (!syncing[0]) {
-                        double parsed = parseParameterValue(newV);
-                        if (parsed >= min && parsed <= max) {
-                            syncing[0] = true;
-                            slider.setValue(parsed);
-                            syncing[0] = false;
-                        }
-                    }
-                });
-
-                Label minLbl = new Label(String.valueOf(min));
-                minLbl.getStyleClass().addAll("ml-text-muted", "ml-mono");
-                Region rSp = new Region();
-                HBox.setHgrow(rSp, Priority.ALWAYS);
-                Label maxLbl = new Label(String.valueOf(max));
-                maxLbl.getStyleClass().addAll("ml-text-muted", "ml-mono");
-
-                itemBox.getChildren().addAll(slider, new HBox(minLbl, rSp, maxLbl));
-            } else {
-                String range = formatRange(min, max);
-                if (!range.isEmpty()) {
-                    Label rangeLabel = new Label(range);
-                    rangeLabel.getStyleClass().addAll("ml-text-muted", "ml-mono");
-                    itemBox.getChildren().add(rangeLabel);
-                }
-            }
-
-            parameterInputs.put(param.getParameterDefinitionId(), new ParameterInput(param, valueField, itemBox, errorLabel));
-            if (canEdit) {
-                itemBox.getChildren().add(errorLabel);
-                valueField.textProperty().addListener((obs, oldValue, newValue) -> refreshParameterState());
-            }
-            listBox.getChildren().add(itemBox);
-        }
-
-        ScrollPane paramScroll = new ScrollPane(listBox);
-        paramScroll.setFitToWidth(true);
-        paramScroll.getStyleClass().add("ml-scroll-pane");
-        VBox.setVgrow(paramScroll, Priority.ALWAYS);
-
-        VBox pane = new VBox(header, paramScroll);
-        pane.getStyleClass().addAll("ml-island", "ml-inspector");
-        pane.setMinWidth(240);
-        pane.setPrefWidth(300);
-        pane.setMaxWidth(420);
-
-        if (canEdit) {
-            saveBtn = localized(new Button("", UiHelper.icon(Feather.SAVE, 14)), "ui.saveParameters");
-            saveBtn.getStyleClass().add("ml-btn-secondary");
-            saveBtn.setGraphicTextGap(6);
-            saveBtn.setMaxWidth(Double.MAX_VALUE);
-            saveBtn.setOnAction(e -> actions.onSaveParameters().run());
-
-            revertBtn = localized(new Button(), "ui.revertToSaved");
-            revertBtn.getStyleClass().add("ml-btn-secondary");
-            revertBtn.setMaxWidth(Double.MAX_VALUE);
-            revertBtn.setOnAction(e -> revertParameters());
-
-            VBox footer = new VBox(6, unsavedLabel, saveBtn, revertBtn);
-            footer.setPadding(new Insets(8, 10, 10, 10));
-            pane.getChildren().add(footer);
-        }
-        return pane;
-    }
-
     public void setRuns(List<SimulationRun> runs, Integer selectRunId) {
         updatingRunSelector = true;
         runSelector.setItems(FXCollections.observableArrayList(runs));
@@ -737,22 +456,45 @@ public class ExperimentDetailPane extends BorderPane {
         actions.onSelectRun().accept(target);
     }
 
-    public Map<Integer, Double> readParameterValues() {
-        Map<Integer, Double> values = new LinkedHashMap<>();
-        parameterInputs.forEach((id, input) -> values.put(id, parseParameterValue(input.field().getText())));
-        return values;
+    void markParametersSaved(Map<Integer, String> submittedTexts) {
+        if (parameterEditor != null) {
+            parameterEditor.markParametersSaved(submittedTexts);
+        }
     }
 
-    public boolean validateParametersForSubmission() {
-        if (parametersValid) {
+    Map<Integer, String> getParameterTexts() {
+        return parameterEditor == null ? Map.of() : parameterEditor.getParameterTexts();
+    }
+
+    Map<Integer, String> getParameterDraft() {
+        return parameterEditor == null ? Map.of() : parameterEditor.getParameterDraft();
+    }
+
+    void restoreParameterDraft(Map<Integer, String> draft) {
+        if (parameterEditor != null) {
+            parameterEditor.restoreParameterDraft(draft);
+        }
+    }
+
+    Map<Integer, Double> readParameterValues() {
+        return parameterEditor == null ? Map.of() : parameterEditor.readParameterValues();
+    }
+
+    boolean validateParametersForSubmission() {
+        if (parameterEditor == null || parameterEditor.isValid()) {
             return true;
         }
         if (!inspectorVisible) {
             actions.onToggleInspector().run();
         }
-        parameterInputs.values().stream().filter(input -> input.error().isVisible()).findFirst()
-                .ifPresent(input -> input.field().requestFocus());
+        parameterEditor.focusFirstInvalidField();
         return false;
+    }
+
+    private void updateRunAction() {
+        if (runSimButton != null) {
+            runSimButton.setDisable(running || savingParameters || (parameterEditor != null && !parameterEditor.isValid()));
+        }
     }
 
     public void setRunningState(boolean running) {
@@ -762,29 +504,20 @@ public class ExperimentDetailPane extends BorderPane {
             clearFeedback();
         }
         statusProgress.setVisible(running || savingParameters);
-        updateParameterActions();
+        updateRunAction();
     }
 
     public void setSavingParameters(boolean saving) {
         boolean stateChanged = savingParameters != saving;
         savingParameters = saving;
+        if (parameterEditor != null) {
+            parameterEditor.setSaving(saving);
+        }
         if (stateChanged && (saving || isProgressMessage())) {
             clearFeedback();
         }
         statusProgress.setVisible(running || savingParameters);
-        updateParameterActions();
-    }
-
-    private void updateParameterActions() {
-        if (runSimButton != null) {
-            runSimButton.setDisable(running || savingParameters || !parametersValid);
-        }
-        if (saveBtn != null) {
-            saveBtn.setDisable(savingParameters || !parametersValid);
-        }
-        if (revertBtn != null) {
-            revertBtn.setDisable(savingParameters || !unsavedLabel.isVisible());
-        }
+        updateRunAction();
     }
 
     public void showFeedback(Supplier<String> message, boolean isError) {
@@ -830,23 +563,4 @@ public class ExperimentDetailPane extends BorderPane {
         };
     }
 
-    private static String formatSliderValue(double value, double min, double max) {
-        boolean highPrecision = (min > 0 && min < 0.01) || (max - min) <= 10.0;
-        String formatted = String.format(Locale.US, highPrecision ? "%.4f" : "%.2f", value);
-        double rounded = parseParameterValue(formatted);
-        if (rounded < min || rounded > max) {
-            return Double.toString(value);
-        }
-        if (formatted.contains(".")) {
-            formatted = formatted.replaceAll("0+$", "").replaceAll("\\.$", "");
-        }
-        return formatted.equals("-0") ? "0" : formatted;
-    }
-
-    private String formatRange(Double min, Double max) {
-        if (min != null && max != null) return "[" + min + " .. " + max + "]";
-        if (min != null) return "[>= " + min + "]";
-        if (max != null) return "[<= " + max + "]";
-        return "";
-    }
 }

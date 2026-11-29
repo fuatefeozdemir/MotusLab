@@ -1,8 +1,9 @@
-package com.motuslab.ui.component;
+package com.motuslab.ui.workbench;
 
 import com.motuslab.model.Experiment;
 import com.motuslab.model.User;
 import com.motuslab.ui.UiHelper;
+
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
@@ -22,6 +23,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+
 import org.kordamp.ikonli.feather.Feather;
 
 import java.util.HashMap;
@@ -31,12 +33,12 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import static com.motuslab.ui.I18n.bind;
+import static com.motuslab.ui.I18n.locale;
 import static com.motuslab.ui.I18n.localized;
 import static com.motuslab.ui.I18n.observe;
 import static com.motuslab.ui.I18n.translateCode;
-import static com.motuslab.ui.I18n.locale;
 
-public class ExplorerPane extends VBox {
+class ExplorerPane extends VBox {
 
     public record Actions(
             Runnable onNewExperiment,

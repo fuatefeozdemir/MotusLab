@@ -1,8 +1,9 @@
-package com.motuslab.ui.dialog;
+package com.motuslab.ui.experiment;
 
-import com.motuslab.model.Experiment;
-import com.motuslab.service.ExperimentService;
+import com.motuslab.model.SimulationRun;
+import com.motuslab.service.SimulationRunService;
 import com.motuslab.ui.UiHelper;
+
 import javafx.event.ActionEvent;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
@@ -17,31 +18,31 @@ import static com.motuslab.ui.I18n.bind;
 import static com.motuslab.ui.I18n.localized;
 import static com.motuslab.ui.I18n.tr;
 
-public final class EditExperimentDialog {
+final class EditRunDialog {
 
-    private EditExperimentDialog() {
+    private EditRunDialog() {
     }
 
-    public static boolean show(Experiment experiment, ExperimentService experimentService) {
+    public static boolean show(SimulationRun run, SimulationRunService simulationRunService) {
         Dialog<Boolean> dialog = new Dialog<>();
-        bind(dialog.titleProperty(), "ui.editExperiment");
-        bind(dialog.headerTextProperty(), "ui.updateTheExperimentTitleAndDescription");
+        bind(dialog.titleProperty(), "ui.editRun");
+        bind(dialog.headerTextProperty(), () -> tr("run.editHeader", tr("run.number", run.getRunNumber())));
         UiHelper.styleDialog(dialog);
 
         ButtonType saveBtnType = new ButtonType(tr("ui.save"), ButtonBar.ButtonData.OK_DONE);
         dialog.getDialogPane().getButtonTypes().addAll(saveBtnType, ButtonType.CANCEL);
 
-        TextField titleField = new TextField(experiment.getTitle() != null ? experiment.getTitle() : "");
-        bind(titleField.promptTextProperty(), "ui.experimentTitle");
+        TextField nameField = new TextField(run.getName() != null ? run.getName() : "");
+        bind(nameField.promptTextProperty(), "ui.optionalNameEgHighspeedTest");
 
-        TextArea descArea = new TextArea(experiment.getDescription() != null ? experiment.getDescription() : "");
-        bind(descArea.promptTextProperty(), "ui.descriptionOptional");
-        descArea.setPrefRowCount(4);
-        descArea.setWrapText(true);
+        TextArea notesArea = new TextArea(run.getNotes() != null ? run.getNotes() : "");
+        bind(notesArea.promptTextProperty(), "ui.observationsOrNotesAboutThisRun");
+        notesArea.setPrefRowCount(4);
+        notesArea.setWrapText(true);
 
         VBox content = new VBox(10,
-                localized(new Label(), "ui.title"), titleField,
-                localized(new Label(), "ui.description"), descArea
+                localized(new Label(), "ui.runName"), nameField,
+                localized(new Label(), "ui.notes"), notesArea
         );
         content.setPrefWidth(400);
         dialog.getDialogPane().setContent(content);
@@ -50,12 +51,12 @@ public final class EditExperimentDialog {
         bind(saveBtn.textProperty(), "ui.save");
         saveBtn.addEventFilter(ActionEvent.ACTION, event -> {
             event.consume();
-            String title = titleField.getText();
-            String description = descArea.getText();
+            String name = nameField.getText();
+            String notes = notesArea.getText();
             UiHelper.submitDialog(dialog, () -> {
-                experimentService.updateExperimentDetails(experiment.getId(), title, description);
+                simulationRunService.updateRunDetails(run.getId(), name, notes);
                 return true;
-            }, "ui.couldNotUpdateTheExperiment");
+            }, "ui.couldNotUpdateTheRun");
         });
 
         dialog.setResultConverter(button -> null);

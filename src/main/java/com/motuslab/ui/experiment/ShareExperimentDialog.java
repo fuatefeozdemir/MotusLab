@@ -1,10 +1,11 @@
-package com.motuslab.ui.dialog;
+package com.motuslab.ui.experiment;
 
 import com.motuslab.model.Experiment;
 import com.motuslab.model.ExperimentMember;
 import com.motuslab.service.ExperimentMemberService;
 import com.motuslab.ui.UiHelper;
 import com.motuslab.ui.UiTasks;
+
 import javafx.collections.FXCollections;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -27,7 +28,7 @@ import static com.motuslab.ui.I18n.localized;
 import static com.motuslab.ui.I18n.message;
 import static com.motuslab.ui.I18n.translateCode;
 
-public final class ShareExperimentDialog {
+final class ShareExperimentDialog {
 
     private ShareExperimentDialog() {
     }

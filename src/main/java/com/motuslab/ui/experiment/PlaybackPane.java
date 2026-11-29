@@ -1,12 +1,12 @@
-package com.motuslab.ui.component;
-
-import com.motuslab.service.AppPreferences.PlaybackSpeed;
-import com.motuslab.ui.UiTheme;
+package com.motuslab.ui.experiment;
 
 import com.motuslab.model.Experiment;
 import com.motuslab.model.RunSample;
 import com.motuslab.model.SimulationRun;
+import com.motuslab.service.AppPreferences.PlaybackSpeed;
 import com.motuslab.ui.UiHelper;
+import com.motuslab.ui.UiTheme;
+
 import javafx.animation.AnimationTimer;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
@@ -27,6 +27,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Font;
+
 import org.kordamp.ikonli.feather.Feather;
 
 import java.util.List;
@@ -39,7 +40,7 @@ import static com.motuslab.ui.I18n.message;
 import static com.motuslab.ui.I18n.observe;
 import static com.motuslab.ui.I18n.runName;
 
-public class PlaybackPane extends BorderPane {
+class PlaybackPane extends BorderPane {
 
     private static final double PAD_LEFT = 56;
     private static final double PAD_RIGHT = 32;

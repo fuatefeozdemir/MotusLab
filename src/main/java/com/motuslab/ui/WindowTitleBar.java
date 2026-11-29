@@ -1,7 +1,7 @@
-package com.motuslab.ui.component;
+package com.motuslab.ui;
 
 import com.motuslab.model.User;
-import com.motuslab.ui.UiHelper;
+
 import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
@@ -22,6 +22,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
+
 import org.kordamp.ikonli.feather.Feather;
 
 import java.io.InputStream;

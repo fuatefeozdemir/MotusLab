@@ -1,7 +1,8 @@
-package com.motuslab.ui.view;
+package com.motuslab.ui.workbench;
 
 import com.motuslab.model.Experiment;
 import com.motuslab.ui.UiHelper;
+
 import javafx.beans.binding.Bindings;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -13,6 +14,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+
 import org.kordamp.ikonli.feather.Feather;
 
 import java.util.List;
@@ -25,7 +27,7 @@ import static com.motuslab.ui.I18n.message;
 import static com.motuslab.ui.I18n.tr;
 import static com.motuslab.ui.I18n.translateCode;
 
-public class OverviewView extends ScrollPane {
+class OverviewView extends ScrollPane {
 
     private final Consumer<Experiment> onOpenExperiment;
     private final VBox content = new VBox(16);

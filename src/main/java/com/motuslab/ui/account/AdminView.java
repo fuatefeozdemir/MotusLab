@@ -1,10 +1,11 @@
-package com.motuslab.ui.view;
+package com.motuslab.ui.account;
 
 import com.motuslab.model.SimulationTypeStat;
 import com.motuslab.model.User;
 import com.motuslab.service.AdminService;
 import com.motuslab.ui.UiHelper;
 import com.motuslab.ui.UiTasks;
+
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.concurrent.Task;
@@ -31,7 +32,7 @@ import static com.motuslab.ui.I18n.textBinding;
 import static com.motuslab.ui.I18n.tr;
 import static com.motuslab.ui.I18n.translateCode;
 
-public final class AdminView extends TabPane {
+final class AdminView extends TabPane {
 
 
     private final User currentUser;

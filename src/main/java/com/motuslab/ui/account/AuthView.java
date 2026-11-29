@@ -1,4 +1,4 @@
-package com.motuslab.ui.view;
+package com.motuslab.ui.account;
 
 import com.motuslab.model.User;
 import com.motuslab.service.AuthService;
@@ -6,6 +6,7 @@ import com.motuslab.service.SessionManager;
 import com.motuslab.ui.UiHelper;
 import com.motuslab.ui.UiTasks;
 import com.motuslab.ui.UiTheme;
+
 import javafx.animation.AnimationTimer;
 import javafx.animation.FadeTransition;
 import javafx.animation.Interpolator;
@@ -36,6 +37,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
+
 import org.kordamp.ikonli.feather.Feather;
 import org.kordamp.ikonli.javafx.FontIcon;
 
