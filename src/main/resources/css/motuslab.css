@@ -416,6 +416,38 @@
 .ml-win-btn-close:hover          { -fx-background-color: -ml-danger; }
 .ml-win-btn-close:hover .ml-icon { -fx-icon-color: #FFFFFF; }
 
+.ml-command-trigger {
+    -fx-background-color:   -ml-surface-elevated;
+    -fx-background-radius:  8;
+    -fx-border-color:       -ml-border;
+    -fx-border-radius:      8;
+    -fx-text-fill:          -ml-text-secondary;
+    -fx-font-size:          12px;
+    -fx-padding:            3 12 3 12;
+    -fx-cursor:             hand;
+}
+
+.ml-command-trigger:hover {
+    -fx-background-color:   -ml-hover;
+}
+
+.ml-command-trigger:focused {
+    -fx-border-color:       -ml-dusty-rose;
+}
+
+.ml-palette-backdrop {
+    -fx-background-color:   -ml-navy;
+    -fx-opacity:            0.16;
+}
+
+.ml-command-palette {
+    -fx-background-color:   -ml-surface-elevated;
+    -fx-background-radius:  12;
+    -fx-border-color:       -ml-border;
+    -fx-border-radius:      12;
+    -fx-padding:            12;
+}
+
 /* --- Workspace, Editoryal Satırlar ve Karşılaştırma --- */
 .ml-param-row {
     -fx-border-color:       transparent transparent -ml-border-subtle transparent;

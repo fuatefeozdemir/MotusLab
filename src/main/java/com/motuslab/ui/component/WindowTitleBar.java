@@ -2,13 +2,18 @@ package com.motuslab.ui.component;
 
 import com.motuslab.model.User;
 import com.motuslab.ui.UiHelper;
+import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBase;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -18,6 +23,7 @@ import org.kordamp.ikonli.feather.Feather;
 
 import java.io.InputStream;
 import java.util.List;
+import java.util.function.Consumer;
 
 public class WindowTitleBar extends HBox {
 
@@ -27,6 +33,9 @@ public class WindowTitleBar extends HBox {
 
     private double dragOffsetX;
     private double dragOffsetY;
+    private boolean windowDrag;
+    private final Button commandButton;
+    private Node focusBeforeCommandPress;
 
     public WindowTitleBar(Stage stage, String titleText) {
         this(stage, titleText, null, null, null);
@@ -38,6 +47,17 @@ public class WindowTitleBar extends HBox {
             User currentUser,
             Runnable onProfile,
             Runnable onSettings
+    ) {
+        this(stage, titleText, currentUser, onProfile, onSettings, null);
+    }
+
+    public WindowTitleBar(
+            Stage stage,
+            String titleText,
+            User currentUser,
+            Runnable onProfile,
+            Runnable onSettings,
+            Consumer<Node> onCommandPalette
     ) {
         super(8);
         getStyleClass().add("ml-titlebar");
@@ -110,12 +130,22 @@ public class WindowTitleBar extends HBox {
 
         getChildren().addAll(minBtn, maxBtn, closeBtn);
 
-        setOnMousePressed(e -> {
+        commandButton = onCommandPalette == null ? null : createCommandButton(onCommandPalette);
+        if (commandButton != null) {
+            getChildren().add(commandButton);
+        }
+
+        addEventFilter(MouseEvent.MOUSE_PRESSED, e -> {
+            windowDrag = e.getButton() == MouseButton.PRIMARY && !targetsButton(e.getTarget());
             dragOffsetX = e.getSceneX();
             dragOffsetY = e.getSceneY();
         });
+        addEventFilter(MouseEvent.MOUSE_RELEASED, e -> windowDrag = false);
 
         setOnMouseDragged(e -> {
+            if (!windowDrag || !e.isPrimaryButtonDown()) {
+                return;
+            }
             if (isCustomMaximized(stage)) {
                 double ratio = e.getSceneX() / Math.max(1.0, stage.getWidth());
                 restoreBounds(stage);
@@ -127,11 +157,49 @@ public class WindowTitleBar extends HBox {
         });
 
         setOnMouseClicked(e -> {
-            if (e.getClickCount() == 2) {
+            if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2 && !targetsButton(e.getTarget())) {
                 toggleMaximize(stage);
                 updateMaxIcon(stage, maxBtn);
             }
         });
+    }
+
+    @Override
+    protected void layoutChildren() {
+        super.layoutChildren();
+        if (commandButton != null) {
+            double width = commandButton.prefWidth(-1);
+            double height = commandButton.prefHeight(width);
+            commandButton.resizeRelocate(snapPositionX((getWidth() - width) / 2),
+                    snapPositionY((getHeight() - height) / 2), width, height);
+        }
+    }
+
+    private Button createCommandButton(Consumer<Node> onCommandPalette) {
+        Button button = new Button("Deney veya komut ara... (Ctrl+P)", UiHelper.icon(Feather.SEARCH, 13));
+        button.getStyleClass().add("ml-command-trigger");
+        button.setManaged(false);
+        button.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> focusBeforeCommandPress = focusOwner());
+        button.addEventFilter(MouseEvent.MOUSE_RELEASED, event -> Platform.runLater(() -> focusBeforeCommandPress = null));
+        button.setOnAction(event -> {
+            Node previousFocus = focusBeforeCommandPress != null ? focusBeforeCommandPress : focusOwner();
+            focusBeforeCommandPress = null;
+            onCommandPalette.accept(previousFocus);
+        });
+        return button;
+    }
+
+    private Node focusOwner() {
+        return getScene() == null ? null : getScene().getFocusOwner();
+    }
+
+    private boolean targetsButton(Object target) {
+        for (Node node = target instanceof Node clicked ? clicked : null; node != null && node != this; node = node.getParent()) {
+            if (node instanceof ButtonBase) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static void maximizeToVisualBounds(Stage stage) {

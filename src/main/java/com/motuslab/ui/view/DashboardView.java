@@ -17,6 +17,7 @@ import com.motuslab.ui.UiHelper;
 import com.motuslab.ui.UiTasks;
 import com.motuslab.ui.component.ActivityBar;
 import com.motuslab.ui.component.BottomDrawer;
+import com.motuslab.ui.component.CommandPalette;
 import com.motuslab.ui.component.ExperimentDetailPane;
 import com.motuslab.ui.component.ExperimentDetailPane.Mode;
 import com.motuslab.ui.component.ExplorerPane;
@@ -31,8 +32,10 @@ import com.motuslab.ui.dialog.ProfileAdminDialog;
 import com.motuslab.ui.dialog.ShareExperimentDialog;
 import javafx.collections.ListChangeListener;
 import javafx.concurrent.Task;
+import javafx.event.EventHandler;
 import javafx.geometry.Insets;
 import javafx.geometry.Orientation;
+import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.Tab;
@@ -71,6 +74,7 @@ public class DashboardView extends BorderPane {
     private final SplitPane centerSplitPane = new SplitPane();
     private final StackPane editorStack = new StackPane();
     private final TabPane workspaceTabs = new TabPane();
+    private final CommandPalette commandPalette = new CommandPalette();
 
     private final OverviewView overviewView;
     private final Map<Integer, ExperimentWorkspace> openWorkspaces = new HashMap<>();
@@ -82,6 +86,7 @@ public class DashboardView extends BorderPane {
     private boolean inspectorVisible = true;
     private boolean drawerVisible = false;
     private double lastDrawerDivider = 0.72;
+    private PanelLayout focusLayout;
 
     private List<Experiment> cachedExperiments = List.of();
     private final Map<Integer, Map<Integer, String>> parameterDrafts = new HashMap<>();
@@ -90,6 +95,9 @@ public class DashboardView extends BorderPane {
     private final Set<Integer> simulations = new HashSet<>();
 
     private record ExperimentDetails(String permission, List<ExperimentParameter> parameters) {}
+
+    private record PanelLayout(boolean explorer, boolean inspector, boolean drawer,
+                               double explorerDivider, double drawerDivider) {}
 
     private record AuditData(List<RunParameterSnapshot> snapshots, List<RunStatusHistory> history) {}
 
@@ -199,6 +207,7 @@ public class DashboardView extends BorderPane {
         setCenter(mainSplitPane);
         setRight(rightToolBar);
         setBottom(statusBar);
+        getChildren().add(commandPalette);
 
         activityBar.setExplorerOpen(true);
         activityBar.setDrawerOpen(false);
@@ -207,11 +216,49 @@ public class DashboardView extends BorderPane {
         statusBar.setContext("Hazır", "Deneyler yükleniyor...");
         refreshExperiments();
 
+        EventHandler<KeyEvent> shortcuts = this::handleShortcut;
         sceneProperty().addListener((obs, oldScene, newScene) -> {
+            if (oldScene != null) {
+                oldScene.removeEventFilter(KeyEvent.KEY_PRESSED, shortcuts);
+                commandPalette.close();
+            }
             if (newScene != null) {
-                newScene.addEventFilter(KeyEvent.KEY_PRESSED, this::handleShortcut);
+                newScene.addEventFilter(KeyEvent.KEY_PRESSED, shortcuts);
             }
         });
+    }
+
+    @Override
+    protected void layoutChildren() {
+        super.layoutChildren();
+        commandPalette.resizeRelocate(0, 0, getWidth(), getHeight());
+    }
+
+    public void openCommandPalette(Node previousFocus) {
+        if (commandPalette.isVisible()) {
+            commandPalette.close();
+            return;
+        }
+        commandPalette.show(commandEntries(), previousFocus);
+    }
+
+    private List<CommandPalette.Entry> commandEntries() {
+        ExperimentWorkspace workspace = activeWorkspace;
+        List<CommandPalette.Entry> entries = new ArrayList<>();
+        if (workspace != null) {
+            if (workspace.canStartSimulation()) {
+                entries.add(new CommandPalette.Entry("Aktif Deneyi Çalıştır", "Komut", workspace::handleRunSimulation));
+            }
+            entries.add(new CommandPalette.Entry("Grafikler", "Görünüm", () -> workspace.showMode(Mode.CHARTS)));
+            entries.add(new CommandPalette.Entry("Canlı Sahne", "Görünüm", () -> workspace.showMode(Mode.PLAYBACK)));
+            entries.add(new CommandPalette.Entry("Karşılaştır", "Görünüm", () -> workspace.showMode(Mode.COMPARISON)));
+            String focusAction = focusLayout == null ? "İnceleme Modunu Aç" : "İnceleme Modundan Çık";
+            entries.add(new CommandPalette.Entry(focusAction, "Komut", this::toggleFocusMode));
+        }
+        for (Experiment experiment : cachedExperiments) {
+            entries.add(new CommandPalette.Entry(experiment.getTitle(), "Deney", () -> openExperimentWorkspace(experiment)));
+        }
+        return entries;
     }
 
     public void openProfileDialog() {
@@ -246,6 +293,15 @@ public class DashboardView extends BorderPane {
     }
 
     private void toggleExplorer() {
+        if (focusLayout == null) {
+            setExplorerVisible(!explorerVisible);
+        }
+    }
+
+    private void setExplorerVisible(boolean visible) {
+        if (explorerVisible == visible) {
+            return;
+        }
         if (explorerVisible) {
             double[] positions = mainSplitPane.getDividerPositions();
             if (positions.length > 0) {
@@ -262,7 +318,13 @@ public class DashboardView extends BorderPane {
     }
 
     private void toggleInspector() {
-        inspectorVisible = !inspectorVisible;
+        if (focusLayout == null) {
+            setInspectorVisible(!inspectorVisible);
+        }
+    }
+
+    private void setInspectorVisible(boolean visible) {
+        inspectorVisible = visible;
         if (activeWorkspace != null) {
             activeWorkspace.detailPane.setInspectorVisible(inspectorVisible);
         }
@@ -270,6 +332,15 @@ public class DashboardView extends BorderPane {
     }
 
     private void toggleBottomDrawer() {
+        if (focusLayout == null) {
+            setDrawerVisible(!drawerVisible);
+        }
+    }
+
+    private void setDrawerVisible(boolean visible) {
+        if (drawerVisible == visible) {
+            return;
+        }
         if (drawerVisible) {
             double[] positions = centerSplitPane.getDividerPositions();
             if (positions.length > 0) {
@@ -288,6 +359,50 @@ public class DashboardView extends BorderPane {
             }
         }
         activityBar.setDrawerOpen(drawerVisible);
+    }
+
+    private void toggleFocusMode() {
+        if (focusLayout != null) {
+            exitFocusMode();
+        } else if (activeWorkspace != null) {
+            double[] explorerDividers = mainSplitPane.getDividerPositions();
+            double[] drawerDividers = centerSplitPane.getDividerPositions();
+            focusLayout = new PanelLayout(explorerVisible, inspectorVisible, drawerVisible,
+                    explorerDividers.length > 0 ? explorerDividers[0] : lastExplorerDivider,
+                    drawerDividers.length > 0 ? drawerDividers[0] : lastDrawerDivider);
+            for (ExperimentWorkspace workspace : openWorkspaces.values()) {
+                workspace.detailPane.setInspectorVisible(false);
+            }
+            setInspectorVisible(false);
+            setExplorerVisible(false);
+            setDrawerVisible(false);
+            activityBar.setDisable(true);
+            rightToolBar.setDisable(true);
+            activeWorkspace.detailPane.setFocusMode(true);
+        }
+    }
+
+    private void exitFocusMode() {
+        PanelLayout layout = focusLayout;
+        if (layout == null) {
+            return;
+        }
+        focusLayout = null;
+        lastExplorerDivider = layout.explorerDivider();
+        lastDrawerDivider = layout.drawerDivider();
+        setExplorerVisible(layout.explorer());
+        setDrawerVisible(layout.drawer());
+        // Establish the normal editor width before restoring the inspector divider.
+        if (layout.inspector() && activeWorkspace != null) {
+            applyCss();
+            layout();
+        }
+        setInspectorVisible(layout.inspector());
+        activityBar.setDisable(false);
+        rightToolBar.setDisable(false);
+        if (activeWorkspace != null) {
+            activeWorkspace.detailPane.setFocusMode(false);
+        }
     }
 
     private void openExperimentWorkspace(Experiment experiment) {
@@ -335,6 +450,7 @@ public class DashboardView extends BorderPane {
         statusBar.clearLastDuration();
 
         if (activeWorkspace == null) {
+            exitFocusMode();
             statusBar.setContext("Hazır", cachedExperiments.size() + " deney");
             return;
         }
@@ -364,6 +480,9 @@ public class DashboardView extends BorderPane {
                 if (workspace != null) {
                     workspace.updateExperiment(updated);
                 }
+            }
+            if (commandPalette.isVisible()) {
+                commandPalette.setEntries(commandEntries());
             }
             if (activeWorkspace == null) {
                 statusBar.setContext("Hazır", experiments.size() + " deney");
@@ -449,6 +568,21 @@ public class DashboardView extends BorderPane {
     }
 
     private void handleShortcut(KeyEvent e) {
+        boolean paletteShortcut = e.isControlDown() && !e.isAltDown() && e.getCode() == KeyCode.P;
+        if (paletteShortcut) {
+            openCommandPalette(getScene() == null ? null : getScene().getFocusOwner());
+            e.consume();
+            return;
+        }
+        if (commandPalette.isVisible()) {
+            commandPalette.handleKeyPressed(e);
+            return;
+        }
+        if (e.getCode() == KeyCode.ESCAPE && focusLayout != null) {
+            exitFocusMode();
+            e.consume();
+            return;
+        }
         ExperimentWorkspace workspace = activeWorkspace;
         if (e.getCode() == KeyCode.F5 || (e.isControlDown() && e.getCode() == KeyCode.R)) {
             if (workspace != null) {
@@ -542,7 +676,8 @@ public class DashboardView extends BorderPane {
                     this::openComparison,
                     this::handleRunSelected,
                     this::handleModeChanged,
-                    DashboardView.this::toggleInspector
+                    DashboardView.this::toggleInspector,
+                    DashboardView.this::toggleFocusMode
             );
             detailPane = new ExperimentDetailPane(runResultPane, runActions, playbackPane, comparisonView, actions);
             tab = new Tab(experiment.getTitle(), detailPane);
@@ -551,6 +686,7 @@ public class DashboardView extends BorderPane {
         }
 
         private void activate() {
+            detailPane.setFocusMode(focusLayout != null);
             detailPane.setInspectorVisible(inspectorVisible);
             ensureLoaded();
             if (detailsReady && preferredMode == Mode.COMPARISON && !comparisonReady) {
@@ -878,21 +1014,22 @@ public class DashboardView extends BorderPane {
                     && ("OWNER".equals(selectedPermission) || "EDIT".equals(selectedPermission));
         }
 
-        private void handleRunSimulation() {
-            if (!detailsReady || workspaceLoading || experiment.isArchived()) {
-                return;
-            }
-
-            boolean canEdit = canEditSelectedExperiment();
+        private boolean canStartSimulation() {
             int experimentId = experiment.getId();
-            if ((!canEdit && !"RUN".equals(selectedPermission)) || parameterWrites.contains(experimentId)
-                    || !simulations.add(experimentId)) {
+            return detailsReady && !workspaceLoading && !experiment.isArchived()
+                    && (canEditSelectedExperiment() || "RUN".equals(selectedPermission))
+                    && !parameterWrites.contains(experimentId) && !simulations.contains(experimentId);
+        }
+
+        private void handleRunSimulation() {
+            int experimentId = experiment.getId();
+            if (!canStartSimulation() || !simulations.add(experimentId)) {
                 return;
             }
             long version = workspaceVersion;
             long selection = runSelectionVersion;
             Runnable start = () -> executeSimulation(experimentId, version, selection);
-            if (canEdit) {
+            if (canEditSelectedExperiment()) {
                 if (!saveParameters(false, start, () -> finishSimulation(experimentId))) {
                     finishSimulation(experimentId);
                     return;

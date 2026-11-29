@@ -103,7 +103,8 @@ public class MainApp extends Application {
                 "MotusLab",
                 user,
                 dashboardView::openProfileDialog,
-                dashboardView::openSettingsDialog
+                dashboardView::openSettingsDialog,
+                dashboardView::openCommandPalette
         );
         primaryStage.setScene(createScene(titleBar, dashboardView, primaryStage.getWidth(), primaryStage.getHeight()));
     }

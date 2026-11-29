@@ -56,7 +56,8 @@ public class ExperimentDetailPane extends BorderPane {
             Runnable onOpenComparison,
             Consumer<SimulationRun> onSelectRun,
             Runnable onModeChanged,
-            Runnable onToggleInspector
+            Runnable onToggleInspector,
+            Runnable onToggleFocusMode
     ) {
     }
 
@@ -85,6 +86,7 @@ public class ExperimentDetailPane extends BorderPane {
     private final ToggleButton chartsModeBtn = new ToggleButton("Grafikler", UiHelper.icon(Feather.TRENDING_UP, 13));
     private final ToggleButton playbackModeBtn = new ToggleButton("Canlı Sahne", UiHelper.icon(Feather.PLAY_CIRCLE, 13));
     private final ToggleButton compareModeBtn = new ToggleButton("Karşılaştır", UiHelper.icon(Feather.GIT_MERGE, 13));
+    private final ToggleButton focusModeBtn = new ToggleButton("İnceleme Modu", UiHelper.icon(Feather.MAXIMIZE_2, 13));
     private ToggleButton activeMode = chartsModeBtn;
 
     private final StackPane modeContainer = new StackPane();
@@ -133,6 +135,9 @@ public class ExperimentDetailPane extends BorderPane {
         statusProgress.setVisible(false);
         statusProgress.managedProperty().bind(statusProgress.visibleProperty());
         UiHelper.clearFeedback(feedbackLabel);
+        focusModeBtn.getStyleClass().add("ml-mode-btn");
+        focusModeBtn.setTooltip(new Tooltip("İnceleme Modu · Esc ile çık"));
+        focusModeBtn.setOnAction(event -> actions.onToggleFocusMode().run());
 
         unsavedLabel.getStyleClass().add("ml-unsaved-indicator");
         setUnsavedVisible(false);
@@ -225,6 +230,10 @@ public class ExperimentDetailPane extends BorderPane {
 
     public boolean isPlaybackMode() {
         return splitPane != null && playbackModeBtn.isSelected();
+    }
+
+    public void setFocusMode(boolean focused) {
+        focusModeBtn.setSelected(focused);
     }
 
     public void renderEmpty() {
@@ -327,7 +336,7 @@ public class ExperimentDetailPane extends BorderPane {
         HBox runGroup = new HBox(8, runLabel, runSelector, runActions);
         runGroup.setAlignment(Pos.CENTER_LEFT);
 
-        FlowPane subToolbar = new FlowPane(10, 8, modeBar, runGroup) {
+        FlowPane subToolbar = new FlowPane(10, 8, modeBar, runGroup, focusModeBtn) {
             @Override
             protected double computeMinWidth(double height) {
                 return snappedLeftInset() + Math.max(modeBar.prefWidth(-1), runGroup.minWidth(-1)) + snappedRightInset();
