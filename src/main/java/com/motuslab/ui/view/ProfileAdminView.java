@@ -1,6 +1,7 @@
 package com.motuslab.ui.view;
 
 import com.motuslab.exception.MotusLabException;
+import com.motuslab.model.SimulationTypeStat;
 import com.motuslab.model.User;
 import com.motuslab.service.AdminService;
 import com.motuslab.ui.UiHelper;
@@ -10,9 +11,12 @@ import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.PasswordField;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.Separator;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
@@ -27,6 +31,7 @@ public class ProfileAdminView extends ScrollPane {
     private final User currentUser;
     private final AdminService adminService;
 
+    private TableView<SimulationTypeStat> statsTable;
     private TableView<User> userTable;
     private ComboBox<String> roleBox;
     private Button updateRoleBtn;
@@ -49,16 +54,21 @@ public class ProfileAdminView extends ScrollPane {
         content.getStyleClass().add("ml-detail-pane");
 
         if (currentUser.isAdmin()) {
-            content.getChildren().add(buildAdminSection());
+            content.getChildren().addAll(buildStatsSection(), buildAdminSection());
         }
 
         setContent(content);
     }
 
     public void refresh() {
-        if (currentUser.isAdmin() && userTable != null) {
-            reloadUsers();
-            syncControls();
+        if (currentUser.isAdmin()) {
+            if (statsTable != null) {
+                reloadStats();
+            }
+            if (userTable != null) {
+                reloadUsers();
+                syncControls();
+            }
         }
     }
 
@@ -66,18 +76,81 @@ public class ProfileAdminView extends ScrollPane {
         Label sectionTitle = new Label("Hesap Bilgileri");
         sectionTitle.getStyleClass().add("ml-section-title");
 
+        Label profileFeedback = new Label();
+        profileFeedback.setWrapText(true);
+        UiHelper.clearFeedback(profileFeedback);
+
         GridPane grid = new GridPane();
         grid.setHgap(24);
         grid.setVgap(10);
 
         addProfileRow(grid, 0, "Kullanıcı Adı", "@" + currentUser.getUsername());
-        addProfileRow(grid, 1, "Ad Soyad", currentUser.getFullName() != null ? currentUser.getFullName() : "-");
-        addProfileRow(grid, 2, "E-posta", currentUser.getEmail());
-        addProfileRow(grid, 3, "Rol", currentUser.getRoleName());
-        addProfileRow(grid, 4, "Son Giriş", currentUser.getLastLoginAt() != null
+        addProfileRow(grid, 1, "E-posta", currentUser.getEmail());
+        addProfileRow(grid, 2, "Rol", currentUser.getRoleName());
+        addProfileRow(grid, 3, "Son Giriş", currentUser.getLastLoginAt() != null
                 ? currentUser.getLastLoginAt().format(DATE_FMT) : "-");
 
-        VBox card = new VBox(12, sectionTitle, grid);
+        TextField fullNameField = new TextField(currentUser.getFullName() != null ? currentUser.getFullName() : "");
+        fullNameField.setPromptText("Ad Soyad");
+        fullNameField.setPrefWidth(260);
+
+        Button saveNameBtn = new Button("Kaydet");
+        saveNameBtn.getStyleClass().add("ml-btn-secondary");
+        saveNameBtn.setOnAction(e -> {
+            try {
+                adminService.updateOwnProfile(fullNameField.getText());
+                UiHelper.setFeedback(profileFeedback, "Ad soyad bilgisi güncellendi.", false);
+                if (currentUser.isAdmin() && userTable != null) {
+                    reloadUsers();
+                }
+            } catch (MotusLabException ex) {
+                UiHelper.setFeedback(profileFeedback, ex.getMessage(), true);
+            }
+        });
+
+        HBox nameRow = new HBox(10, fullNameField, saveNameBtn);
+        nameRow.setAlignment(Pos.CENTER_LEFT);
+        Label nameKey = new Label("Ad Soyad");
+        nameKey.getStyleClass().add("ml-text-secondary");
+        grid.addRow(4, nameKey, nameRow);
+
+        Label pwdTitle = new Label("Şifre Değiştir");
+        pwdTitle.getStyleClass().add("ml-text-bold");
+
+        PasswordField currentPwdField = new PasswordField();
+        currentPwdField.setPromptText("Mevcut şifre");
+        currentPwdField.setPrefWidth(190);
+
+        PasswordField newPwdField = new PasswordField();
+        newPwdField.setPromptText("Yeni şifre (en az 6 karakter)");
+        newPwdField.setPrefWidth(200);
+
+        PasswordField confirmPwdField = new PasswordField();
+        confirmPwdField.setPromptText("Yeni şifre (tekrar)");
+        confirmPwdField.setPrefWidth(190);
+
+        Button changePwdBtn = new Button("Şifreyi Güncelle");
+        changePwdBtn.getStyleClass().add("ml-btn-primary");
+        changePwdBtn.setOnAction(e -> {
+            try {
+                adminService.changeOwnPassword(
+                        currentPwdField.getText(),
+                        newPwdField.getText(),
+                        confirmPwdField.getText()
+                );
+                currentPwdField.clear();
+                newPwdField.clear();
+                confirmPwdField.clear();
+                UiHelper.setFeedback(profileFeedback, "Şifreniz başarıyla güncellendi.", false);
+            } catch (MotusLabException ex) {
+                UiHelper.setFeedback(profileFeedback, ex.getMessage(), true);
+            }
+        });
+
+        HBox pwdRow = new HBox(10, currentPwdField, newPwdField, confirmPwdField, changePwdBtn);
+        pwdRow.setAlignment(Pos.CENTER_LEFT);
+
+        VBox card = new VBox(12, sectionTitle, grid, new Separator(), pwdTitle, pwdRow, profileFeedback);
         card.getStyleClass().add("ml-card");
         return card;
     }
@@ -90,13 +163,46 @@ public class ProfileAdminView extends ScrollPane {
         grid.addRow(row, k, v);
     }
 
+    private VBox buildStatsSection() {
+        Label sectionTitle = new Label("Sistem İstatistikleri (Simülasyon Türüne Göre)");
+        sectionTitle.getStyleClass().add("ml-section-title");
+
+        statsTable = new TableView<>();
+        statsTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        statsTable.setPrefHeight(155);
+
+        TableColumn<SimulationTypeStat, String> typeCol = new TableColumn<>("Simülasyon Türü");
+        typeCol.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().simulationTypeName()));
+
+        TableColumn<SimulationTypeStat, String> expCol = new TableColumn<>("Deney Sayısı");
+        expCol.setCellValueFactory(c -> new SimpleStringProperty(String.valueOf(c.getValue().experimentCount())));
+
+        TableColumn<SimulationTypeStat, String> totalCol = new TableColumn<>("Toplam Çalıştırma");
+        totalCol.setCellValueFactory(c -> new SimpleStringProperty(String.valueOf(c.getValue().totalRuns())));
+
+        TableColumn<SimulationTypeStat, String> compCol = new TableColumn<>("Tamamlanan");
+        compCol.setCellValueFactory(c -> new SimpleStringProperty(String.valueOf(c.getValue().completedRuns())));
+
+        TableColumn<SimulationTypeStat, String> failCol = new TableColumn<>("Başarısız");
+        failCol.setCellValueFactory(c -> new SimpleStringProperty(String.valueOf(c.getValue().failedRuns())));
+
+        TableColumn<SimulationTypeStat, String> rateCol = new TableColumn<>("Başarı Oranı");
+        rateCol.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().successRateText()));
+
+        statsTable.getColumns().addAll(typeCol, expCol, totalCol, compCol, failCol, rateCol);
+
+        VBox card = new VBox(12, sectionTitle, statsTable);
+        card.getStyleClass().add("ml-card");
+        return card;
+    }
+
     private VBox buildAdminSection() {
         Label sectionTitle = new Label("Kullanıcı Yönetimi");
         sectionTitle.getStyleClass().add("ml-section-title");
 
         userTable = new TableView<>();
         userTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
-        userTable.setPrefHeight(340);
+        userTable.setPrefHeight(320);
 
         TableColumn<User, String> usernameCol = new TableColumn<>("Kullanıcı Adı");
         usernameCol.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().getUsername()));
@@ -172,6 +278,16 @@ public class ProfileAdminView extends ScrollPane {
         VBox card = new VBox(12, sectionTitle, userTable, controls, feedbackLabel);
         card.getStyleClass().add("ml-card");
         return card;
+    }
+
+    private void reloadStats() {
+        try {
+            statsTable.setItems(FXCollections.observableArrayList(adminService.getSimulationTypeStats()));
+        } catch (MotusLabException ex) {
+            if (feedbackLabel != null) {
+                UiHelper.setFeedback(feedbackLabel, ex.getMessage(), true);
+            }
+        }
     }
 
     private void reloadUsers() {

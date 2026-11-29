@@ -2,6 +2,7 @@ package com.motuslab.dao;
 
 import com.motuslab.config.DatabaseConnection;
 import com.motuslab.exception.DataAccessException;
+import com.motuslab.model.SimulationTypeStat;
 import com.motuslab.model.User;
 
 import java.sql.Connection;
@@ -180,6 +181,34 @@ public class UserDao {
         }
     }
 
+    public void updateFullName(int userId, String fullName) {
+        String sql = "UPDATE users SET full_name = ? WHERE id = ?";
+
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setString(1, fullName);
+            ps.setInt(2, userId);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new DataAccessException("Ad soyad güncellenirken hata oluştu.", e);
+        }
+    }
+
+    public void updatePasswordHash(int userId, String passwordHash) {
+        String sql = "UPDATE users SET password_hash = ? WHERE id = ?";
+
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setString(1, passwordHash);
+            ps.setInt(2, userId);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new DataAccessException("Şifre güncellenirken hata oluştu.", e);
+        }
+    }
+
     public List<User> findAll() {
         String sql = BASE_SELECT + " ORDER BY u.id ASC";
         List<User> users = new ArrayList<>();
@@ -215,7 +244,7 @@ public class UserDao {
     }
 
     public void updateActiveStatus(int userId, boolean active) {
-        String sql = "UPDATE users SET is_active = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?";
+        String sql = "UPDATE users SET is_active = ? WHERE id = ?";
 
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -231,8 +260,7 @@ public class UserDao {
     public void updateRoleByName(int userId, String roleName) {
         String sql = """
                 UPDATE users
-                SET role_id = (SELECT id FROM roles WHERE name = ?),
-                    updated_at = CURRENT_TIMESTAMP
+                SET role_id = (SELECT id FROM roles WHERE name = ?)
                 WHERE id = ?
                 """;
 
@@ -244,6 +272,40 @@ public class UserDao {
             ps.executeUpdate();
         } catch (SQLException e) {
             throw new DataAccessException("Kullanıcı rolü güncellenirken hata oluştu.", e);
+        }
+    }
+
+    public List<SimulationTypeStat> findSimulationTypeStats() {
+        String sql = """
+                SELECT st.name AS sim_name,
+                       COUNT(DISTINCT e.id)::int AS experiment_count,
+                       COUNT(sr.id)::int AS total_runs,
+                       COUNT(sr.id) FILTER (WHERE sr.status = 'COMPLETED')::int AS completed_runs,
+                       COUNT(sr.id) FILTER (WHERE sr.status = 'FAILED')::int AS failed_runs
+                FROM simulation_types st
+                LEFT JOIN experiments e ON e.simulation_type_id = st.id
+                LEFT JOIN simulation_runs sr ON sr.experiment_id = e.id
+                GROUP BY st.id, st.name
+                ORDER BY st.id ASC
+                """;
+        List<SimulationTypeStat> stats = new ArrayList<>();
+
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+
+            while (rs.next()) {
+                stats.add(new SimulationTypeStat(
+                        rs.getString("sim_name"),
+                        rs.getInt("experiment_count"),
+                        rs.getInt("total_runs"),
+                        rs.getInt("completed_runs"),
+                        rs.getInt("failed_runs")
+                ));
+            }
+            return stats;
+        } catch (SQLException e) {
+            throw new DataAccessException("Sistem istatistikleri alınırken hata oluştu.", e);
         }
     }
 

@@ -4,7 +4,9 @@ import com.motuslab.dao.UserDao;
 import com.motuslab.exception.AuthorizationException;
 import com.motuslab.exception.NotFoundException;
 import com.motuslab.exception.ValidationException;
+import com.motuslab.model.SimulationTypeStat;
 import com.motuslab.model.User;
+import org.mindrot.jbcrypt.BCrypt;
 
 import java.util.List;
 
@@ -28,6 +30,11 @@ public class AdminService {
     public List<String> getAllRoleNames() {
         requireAdmin();
         return userDao.findAllRoleNames();
+    }
+
+    public List<SimulationTypeStat> getSimulationTypeStats() {
+        requireAdmin();
+        return userDao.findSimulationTypeStats();
     }
 
     public void setUserActive(int targetUserId, boolean active) {
@@ -64,6 +71,41 @@ public class AdminService {
         }
 
         userDao.updateRoleByName(targetUserId, cleanRole);
+    }
+
+    public void updateOwnProfile(String fullName) {
+        User currentUser = SessionManager.requireCurrentUser();
+        String cleanName = (fullName == null || fullName.isBlank()) ? null : fullName.trim();
+        if (cleanName != null && cleanName.length() > 100) {
+            throw new ValidationException("Ad soyad en fazla 100 karakter olabilir.");
+        }
+        userDao.updateFullName(currentUser.getId(), cleanName);
+        currentUser.setFullName(cleanName);
+    }
+
+    public void changeOwnPassword(String currentPassword, String newPassword, String confirmPassword) {
+        User currentUser = SessionManager.requireCurrentUser();
+
+        if (currentPassword == null || currentPassword.isBlank()) {
+            throw new ValidationException("Mevcut şifrenizi girin.");
+        }
+        if (newPassword == null || newPassword.length() < 6) {
+            throw new ValidationException("Yeni şifre en az 6 karakter olmalıdır.");
+        }
+        if (!newPassword.equals(confirmPassword)) {
+            throw new ValidationException("Yeni şifreler eşleşmiyor.");
+        }
+
+        User dbUser = userDao.findById(currentUser.getId())
+                .orElseThrow(() -> new NotFoundException("Kullanıcı bulunamadı."));
+
+        if (!BCrypt.checkpw(currentPassword, dbUser.getPasswordHash())) {
+            throw new ValidationException("Mevcut şifre hatalı.");
+        }
+
+        String newHash = BCrypt.hashpw(newPassword, BCrypt.gensalt(12));
+        userDao.updatePasswordHash(currentUser.getId(), newHash);
+        currentUser.setPasswordHash(newHash);
     }
 
     private User requireAdmin() {
