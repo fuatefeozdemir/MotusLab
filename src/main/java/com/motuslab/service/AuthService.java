@@ -23,6 +23,12 @@ public class AuthService {
     }
 
     public User login(String identifier, String rawPassword) {
+        User user = authenticate(identifier, rawPassword);
+        SessionManager.setCurrentUser(user);
+        return user;
+    }
+
+    public User authenticate(String identifier, String rawPassword) {
         if (identifier == null || identifier.isBlank() || rawPassword == null || rawPassword.isBlank()) {
             throw new ValidationException("Kullanıcı adı/e-posta ve şifre boş bırakılamaz.");
         }
@@ -40,7 +46,6 @@ public class AuthService {
 
         userDao.updateLastLogin(user.getId());
         user.setLastLoginAt(OffsetDateTime.now());
-        SessionManager.setCurrentUser(user);
         return user;
     }
 

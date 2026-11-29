@@ -1,12 +1,13 @@
 package com.motuslab.ui.view;
 
-import com.motuslab.exception.MotusLabException;
 import com.motuslab.model.Experiment;
 import com.motuslab.model.RunMetric;
 import com.motuslab.model.RunSample;
 import com.motuslab.model.SimulationRun;
 import com.motuslab.service.SimulationRunService;
 import com.motuslab.ui.UiHelper;
+import com.motuslab.ui.UiTasks;
+import javafx.concurrent.Task;
 import javafx.collections.FXCollections;
 import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
@@ -48,6 +49,11 @@ public class ComparisonView extends ScrollPane {
     private final ComboBox<SimulationRun> runBBox = createRunComboBox();
     private final Label feedbackLabel = new Label();
     private final VBox resultBox = new VBox(18);
+    private Task<?> runListLoad;
+    private Task<?> comparisonLoad;
+
+    private record ComparisonData(List<RunMetric> metricsA, List<RunMetric> metricsB,
+                                  List<RunSample> samplesA, List<RunSample> samplesB) {}
 
     public ComparisonView(SimulationRunService simulationRunService) {
         this.simulationRunService = simulationRunService;
@@ -91,6 +97,9 @@ public class ComparisonView extends ScrollPane {
         compareBtn.getStyleClass().add("ml-btn-primary");
         compareBtn.setGraphicTextGap(6);
         compareBtn.setOnAction(e -> doCompare());
+        compareBtn.disableProperty().bind(runABox.valueProperty().isNull().or(runBBox.valueProperty().isNull()));
+        runABox.valueProperty().addListener((obs, oldRun, newRun) -> clearResult());
+        runBBox.valueProperty().addListener((obs, oldRun, newRun) -> clearResult());
 
         HBox selectorRow = new HBox(14, expGroup, runAGroup, runBGroup, compareBtn);
         selectorRow.setAlignment(Pos.BOTTOM_LEFT);
@@ -121,24 +130,40 @@ public class ComparisonView extends ScrollPane {
         experimentBox.setValue(target);
     }
 
-    private void loadRunsForExperiment(Experiment exp) {
+    public void clear() {
+        experimentBox.setValue(null);
+        experimentBox.getItems().clear();
+    }
+
+    private void clearResult() {
+        if (comparisonLoad != null) {
+            comparisonLoad.cancel(false);
+        }
         UiHelper.clearFeedback(feedbackLabel);
         resultBox.getChildren().clear();
+    }
+
+    private void loadRunsForExperiment(Experiment experiment) {
+        if (runListLoad != null) {
+            runListLoad.cancel(false);
+        }
+        clearResult();
         runABox.setValue(null);
         runBBox.setValue(null);
         runABox.getItems().clear();
         runBBox.getItems().clear();
-        if (exp == null) {
+        if (experiment == null) {
             return;
         }
-        try {
-            List<SimulationRun> completed = simulationRunService.getRunsByExperiment(exp.getId()).stream()
-                    .filter(r -> "COMPLETED".equals(r.getStatus()))
-                    .toList();
-
+        UiHelper.setFeedback(feedbackLabel, "Çalıştırmalar yükleniyor...", false);
+        runListLoad = UiTasks.run(() -> simulationRunService.getRunsByExperiment(experiment.getId()).stream()
+                .filter(run -> "COMPLETED".equals(run.getStatus()))
+                .toList(), completed -> {
+            if (experimentBox.getValue() != experiment) {
+                return;
+            }
             runABox.setItems(FXCollections.observableArrayList(completed));
             runBBox.setItems(FXCollections.observableArrayList(completed));
-
             if (completed.size() >= 2) {
                 runABox.getSelectionModel().select(0);
                 runBBox.getSelectionModel().select(1);
@@ -146,19 +171,19 @@ public class ComparisonView extends ScrollPane {
             } else {
                 UiHelper.setFeedback(feedbackLabel, "Bu deneyde karşılaştırma için en az 2 tamamlanmış çalıştırma gerekir.", true);
             }
-        } catch (MotusLabException ex) {
-            UiHelper.setFeedback(feedbackLabel, ex.getMessage(), true);
-        }
+        }, error -> {
+            if (experimentBox.getValue() == experiment) {
+                UiHelper.setFeedback(feedbackLabel, UiTasks.errorMessage(error), true);
+            }
+        });
     }
 
     private void doCompare() {
-        UiHelper.clearFeedback(feedbackLabel);
-        resultBox.getChildren().clear();
-
-        Experiment exp = experimentBox.getValue();
+        clearResult();
+        Experiment experiment = experimentBox.getValue();
         SimulationRun runA = runABox.getValue();
         SimulationRun runB = runBBox.getValue();
-        if (exp == null || runA == null || runB == null) {
+        if (experiment == null || runA == null || runB == null) {
             return;
         }
         if (runA.getId() == runB.getId()) {
@@ -166,68 +191,87 @@ public class ComparisonView extends ScrollPane {
             return;
         }
 
-        try {
-            List<RunMetric> metricsA = simulationRunService.getMetricsByRun(runA.getId());
-            List<RunMetric> metricsB = simulationRunService.getMetricsByRun(runB.getId());
-            List<RunSample> samplesA = downsample(simulationRunService.getSamplesByRun(runA.getId()), MAX_CHART_POINTS);
-            List<RunSample> samplesB = downsample(simulationRunService.getSamplesByRun(runB.getId()), MAX_CHART_POINTS);
-
-            String labelA = runA.getDisplayName();
-            String labelB = runB.getDisplayName();
-
-            // 2. Nötr Metrik Farkları Şeridi
-            FlowPane diffStrip = buildDiffCards(metricsA, metricsB);
-
-            // 3. Geniş Karşılaştırma Grafikleri
-            boolean is2D = "PROJECTILE_2D".equals(exp.getSimulationTypeCode());
-            VBox chartsBox = new VBox(16);
-            if (is2D) {
-                VBox trajectory = buildOverlayChartCard(
-                        "Yörünge Karşılaştırması (y - x)",
-                        labelA + " ve " + labelB + " yatay menzil - yükseklik profilleri",
-                        "Konum x (m)", "Yükseklik y (m)", "m", "m",
-                        labelA, samplesA, labelB, samplesB,
-                        RunSample::getPositionX, s -> s.getPositionY() != null ? s.getPositionY() : 0.0,
-                        360
-                );
-                VBox speed = buildOverlayChartCard(
-                        "Hız Büyüklüğü - Zaman",
-                        "İki çalıştırmanın zamana bağlı anlık hız karşılaştırması",
-                        "Zaman (s)", "Hız (m/s)", "s", "m/s",
-                        labelA, samplesA, labelB, samplesB,
-                        RunSample::getTimeSeconds, s -> Math.hypot(s.getVelocityX(), s.getVelocityY() != null ? s.getVelocityY() : 0.0),
-                        280
-                );
-                chartsBox.getChildren().addAll(trajectory, speed);
-            } else {
-                VBox pos = buildOverlayChartCard(
-                        "Konum - Zaman Karşılaştırması",
-                        labelA + " ve " + labelB + " konum eğrileri",
-                        "Zaman (s)", "Konum x (m)", "s", "m",
-                        labelA, samplesA, labelB, samplesB,
-                        RunSample::getTimeSeconds, RunSample::getPositionX,
-                        320
-                );
-                VBox vel = buildOverlayChartCard(
-                        "Hız - Zaman Karşılaştırması",
-                        "İki çalıştırmanın zamana bağlı hız profilleri",
-                        "Zaman (s)", "Hız vx (m/s)", "s", "m/s",
-                        labelA, samplesA, labelB, samplesB,
-                        RunSample::getTimeSeconds, RunSample::getVelocityX,
-                        280
-                );
-                chartsBox.getChildren().addAll(pos, vel);
+        UiHelper.setFeedback(feedbackLabel, "Karşılaştırma yükleniyor...", false);
+        comparisonLoad = UiTasks.run(() -> new ComparisonData(
+                simulationRunService.getMetricsByRun(runA.getId()),
+                simulationRunService.getMetricsByRun(runB.getId()),
+                downsample(simulationRunService.getSamplesByRun(runA.getId()), MAX_CHART_POINTS),
+                downsample(simulationRunService.getSamplesByRun(runB.getId()), MAX_CHART_POINTS)
+        ), data -> {
+            if (isCurrentPair(experiment, runA, runB)) {
+                UiHelper.clearFeedback(feedbackLabel);
+                renderComparison(experiment, runA, runB, data);
             }
+        }, error -> {
+            if (isCurrentPair(experiment, runA, runB)) {
+                UiHelper.setFeedback(feedbackLabel, UiTasks.errorMessage(error), true);
+            }
+        });
+    }
 
-            // 4. Detaylı Metrik Tablosu
-            Label tableTitle = new Label("Detaylı Metrik Tablosu");
-            tableTitle.getStyleClass().add("ml-section-title");
-            GridPane metricsGrid = buildMetricsGrid(labelA, labelB, metricsA, metricsB);
+    private boolean isCurrentPair(Experiment experiment, SimulationRun runA, SimulationRun runB) {
+        return experimentBox.getValue() == experiment && runABox.getValue() == runA && runBBox.getValue() == runB;
+    }
 
-            resultBox.getChildren().addAll(diffStrip, chartsBox, new VBox(8, tableTitle, metricsGrid));
-        } catch (MotusLabException ex) {
-            UiHelper.setFeedback(feedbackLabel, ex.getMessage(), true);
+    private void renderComparison(Experiment exp, SimulationRun runA, SimulationRun runB, ComparisonData data) {
+        List<RunMetric> metricsA = data.metricsA();
+        List<RunMetric> metricsB = data.metricsB();
+        List<RunSample> samplesA = data.samplesA();
+        List<RunSample> samplesB = data.samplesB();
+
+        String labelA = runA.getDisplayName();
+        String labelB = runB.getDisplayName();
+
+        // 2. Nötr Metrik Farkları Şeridi
+        FlowPane diffStrip = buildDiffCards(metricsA, metricsB);
+
+        // 3. Geniş Karşılaştırma Grafikleri
+        boolean is2D = "PROJECTILE_2D".equals(exp.getSimulationTypeCode());
+        VBox chartsBox = new VBox(16);
+        if (is2D) {
+            VBox trajectory = buildOverlayChartCard(
+                    "Yörünge Karşılaştırması (y - x)",
+                    labelA + " ve " + labelB + " yatay menzil - yükseklik profilleri",
+                    "Konum x (m)", "Yükseklik y (m)", "m", "m",
+                    labelA, samplesA, labelB, samplesB,
+                    RunSample::getPositionX, s -> s.getPositionY() != null ? s.getPositionY() : 0.0,
+                    360
+            );
+            VBox speed = buildOverlayChartCard(
+                    "Hız Büyüklüğü - Zaman",
+                    "İki çalıştırmanın zamana bağlı anlık hız karşılaştırması",
+                    "Zaman (s)", "Hız (m/s)", "s", "m/s",
+                    labelA, samplesA, labelB, samplesB,
+                    RunSample::getTimeSeconds, s -> Math.hypot(s.getVelocityX(), s.getVelocityY() != null ? s.getVelocityY() : 0.0),
+                    280
+            );
+            chartsBox.getChildren().addAll(trajectory, speed);
+        } else {
+            VBox pos = buildOverlayChartCard(
+                    "Konum - Zaman Karşılaştırması",
+                    labelA + " ve " + labelB + " konum eğrileri",
+                    "Zaman (s)", "Konum x (m)", "s", "m",
+                    labelA, samplesA, labelB, samplesB,
+                    RunSample::getTimeSeconds, RunSample::getPositionX,
+                    320
+            );
+            VBox vel = buildOverlayChartCard(
+                    "Hız - Zaman Karşılaştırması",
+                    "İki çalıştırmanın zamana bağlı hız profilleri",
+                    "Zaman (s)", "Hız vx (m/s)", "s", "m/s",
+                    labelA, samplesA, labelB, samplesB,
+                    RunSample::getTimeSeconds, RunSample::getVelocityX,
+                    280
+            );
+            chartsBox.getChildren().addAll(pos, vel);
         }
+
+        // 4. Detaylı Metrik Tablosu
+        Label tableTitle = new Label("Detaylı Metrik Tablosu");
+        tableTitle.getStyleClass().add("ml-section-title");
+        GridPane metricsGrid = buildMetricsGrid(labelA, labelB, metricsA, metricsB);
+
+        resultBox.getChildren().addAll(diffStrip, chartsBox, new VBox(8, tableTitle, metricsGrid));
     }
 
     private static FlowPane buildDiffCards(List<RunMetric> metricsA, List<RunMetric> metricsB) {

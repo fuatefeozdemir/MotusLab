@@ -1,6 +1,5 @@
 package com.motuslab.ui.dialog;
 
-import com.motuslab.exception.MotusLabException;
 import com.motuslab.model.SimulationRun;
 import com.motuslab.service.SimulationRunService;
 import com.motuslab.ui.UiHelper;
@@ -43,19 +42,18 @@ public final class EditRunDialog {
         content.setPrefWidth(400);
         dialog.getDialogPane().setContent(content);
 
-        boolean[] savedRef = {false};
         Button saveBtn = (Button) dialog.getDialogPane().lookupButton(saveBtnType);
         saveBtn.addEventFilter(ActionEvent.ACTION, event -> {
-            try {
-                simulationRunService.updateRunDetails(run.getId(), nameField.getText(), notesArea.getText());
-                savedRef[0] = true;
-            } catch (MotusLabException ex) {
-                UiHelper.showError("Çalıştırma güncellenemedi", ex.getMessage());
-                event.consume();
-            }
+            event.consume();
+            String name = nameField.getText();
+            String notes = notesArea.getText();
+            UiHelper.submitDialog(dialog, () -> {
+                simulationRunService.updateRunDetails(run.getId(), name, notes);
+                return true;
+            }, "Çalıştırma güncellenemedi");
         });
 
-        dialog.setResultConverter(button -> button == saveBtnType && savedRef[0]);
+        dialog.setResultConverter(button -> null);
 
         return dialog.showAndWait().orElse(false);
     }

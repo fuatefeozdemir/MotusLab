@@ -1,9 +1,10 @@
 package com.motuslab.ui.view;
 
-import com.motuslab.exception.MotusLabException;
 import com.motuslab.model.User;
 import com.motuslab.service.AuthService;
+import com.motuslab.service.SessionManager;
 import com.motuslab.ui.UiHelper;
+import com.motuslab.ui.UiTasks;
 import javafx.animation.AnimationTimer;
 import javafx.animation.FadeTransition;
 import javafx.animation.Interpolator;
@@ -251,26 +252,44 @@ public class AuthView extends StackPane {
 
     private void handleSubmit() {
         UiHelper.clearFeedback(feedbackLabel);
-        try {
-            if (registerMode) {
-                authService.register(
-                        usernameField.getText(),
-                        emailField.getText(),
-                        passwordField.getText(),
-                        fullNameField.getText()
-                );
-                String createdUsername = usernameField.getText().trim();
-                registerMode = false;
-                renderForm();
-                identifierField.setText(createdUsername);
-                UiHelper.setFeedback(feedbackLabel, "Kayıt başarılı. Şimdi giriş yapabilirsiniz.", false);
-            } else {
-                User user = authService.login(identifierField.getText(), passwordField.getText());
-                onLoginSuccess.accept(user);
-            }
-        } catch (MotusLabException ex) {
-            UiHelper.setFeedback(feedbackLabel, ex.getMessage(), true);
+        String password = passwordField.getText();
+        setSubmitting(true);
+        if (registerMode) {
+            String username = usernameField.getText();
+            String email = emailField.getText();
+            String fullName = fullNameField.getText();
+            UiTasks.run(() -> authService.register(username, email, password, fullName), user -> {
+                if (UiHelper.isShowing(this)) {
+                    setSubmitting(false);
+                    registerMode = false;
+                    renderForm();
+                    identifierField.setText(user.getUsername());
+                    UiHelper.setFeedback(feedbackLabel, "Kayıt başarılı. Şimdi giriş yapabilirsiniz.", false);
+                }
+            }, this::showSubmitError);
+        } else {
+            String identifier = identifierField.getText();
+            UiTasks.run(() -> authService.authenticate(identifier, password), user -> {
+                if (UiHelper.isShowing(this)) {
+                    setSubmitting(false);
+                    SessionManager.setCurrentUser(user);
+                    onLoginSuccess.accept(user);
+                }
+            }, this::showSubmitError);
         }
+    }
+
+    private void showSubmitError(Throwable error) {
+        if (UiHelper.isShowing(this)) {
+            setSubmitting(false);
+            UiHelper.setFeedback(feedbackLabel, UiTasks.errorMessage(error), true);
+        }
+    }
+
+    private void setSubmitting(boolean submitting) {
+        submitButton.setDisable(submitting);
+        formBox.setDisable(submitting);
+        toggleModeLink.setDisable(submitting);
     }
 
     private Node createBrandHeader() {

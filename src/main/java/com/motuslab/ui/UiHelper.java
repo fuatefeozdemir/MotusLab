@@ -1,5 +1,6 @@
 package com.motuslab.ui;
 
+import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Dialog;
@@ -11,6 +12,7 @@ import org.kordamp.ikonli.javafx.FontIcon;
 
 import java.io.InputStream;
 import java.net.URL;
+import java.util.concurrent.Callable;
 
 public final class UiHelper {
 
@@ -67,6 +69,27 @@ public final class UiHelper {
         confirm.setContentText(content);
         styleDialog(confirm);
         return confirm.showAndWait().filter(r -> r == ButtonType.OK).isPresent();
+    }
+
+    public static boolean isShowing(Node node) {
+        return node.getScene() != null && node.getScene().getWindow() != null && node.getScene().getWindow().isShowing();
+    }
+
+    public static <T> void submitDialog(Dialog<T> dialog, Callable<T> work, String errorHeader) {
+        dialog.getDialogPane().setDisable(true);
+        dialog.setOnCloseRequest(event -> {
+            if (dialog.getDialogPane().isDisabled()) {
+                event.consume();
+            }
+        });
+        UiTasks.run(work, result -> {
+            dialog.getDialogPane().setDisable(false);
+            dialog.setResult(result);
+            dialog.close();
+        }, error -> {
+            dialog.getDialogPane().setDisable(false);
+            showError(errorHeader, UiTasks.errorMessage(error));
+        });
     }
 
     public static void setFeedback(Label label, String message, boolean isError) {

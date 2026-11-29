@@ -27,7 +27,7 @@ public final class ProfileAdminDialog {
         };
 
         ProfileAdminView view = new ProfileAdminView(currentUser, adminService, logoutAndClose);
-        view.refresh();
+        dialog.setOnShown(event -> view.refresh());
         view.setPrefSize(860, currentUser.isAdmin() ? 660 : 440);
 
         dialog.getDialogPane().setContent(view);

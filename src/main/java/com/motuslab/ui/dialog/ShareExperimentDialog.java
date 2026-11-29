@@ -1,10 +1,10 @@
 package com.motuslab.ui.dialog;
 
-import com.motuslab.exception.MotusLabException;
 import com.motuslab.model.Experiment;
 import com.motuslab.model.ExperimentMember;
 import com.motuslab.service.ExperimentMemberService;
 import com.motuslab.ui.UiHelper;
+import com.motuslab.ui.UiTasks;
 import javafx.collections.FXCollections;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -20,8 +20,6 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
-
-import java.util.List;
 
 public final class ShareExperimentDialog {
 
@@ -43,12 +41,13 @@ public final class ShareExperimentDialog {
         memberListView.setPrefHeight(200);
 
         Runnable refreshMembers = () -> {
-            try {
-                List<ExperimentMember> members = memberService.getMembers(experiment.getId());
-                memberListView.setItems(FXCollections.observableArrayList(members));
-            } catch (MotusLabException ex) {
-                UiHelper.setFeedback(feedback, ex.getMessage(), true);
-            }
+            dialog.getDialogPane().getContent().setDisable(true);
+            UiTasks.run(() -> memberService.getMembers(experiment.getId()), members -> {
+                if (dialog.isShowing()) {
+                    memberListView.setItems(FXCollections.observableArrayList(members));
+                    dialog.getDialogPane().getContent().setDisable(false);
+                }
+            }, error -> showError(dialog, feedback, error));
         };
 
         memberListView.setCellFactory(lv -> new ListCell<>() {
@@ -70,15 +69,12 @@ public final class ShareExperimentDialog {
 
                     Button removeBtn = new Button("Çıkar");
                     removeBtn.getStyleClass().add("ml-btn-danger");
-                    removeBtn.setOnAction(e -> {
-                        try {
-                            memberService.removeMember(experiment.getId(), item.getUserId());
-                            UiHelper.setFeedback(feedback, "@" + item.getUsername() + " çıkarıldı.", false);
-                            refreshMembers.run();
-                        } catch (MotusLabException ex) {
-                            UiHelper.setFeedback(feedback, ex.getMessage(), true);
-                        }
-                    });
+                    removeBtn.setOnAction(e -> updateMembers(dialog, feedback,
+                            () -> memberService.removeMember(experiment.getId(), item.getUserId()),
+                            () -> {
+                                UiHelper.setFeedback(feedback, "@" + item.getUsername() + " çıkarıldı.", false);
+                                refreshMembers.run();
+                            }));
 
                     HBox row = new HBox(10, userLabel, permBadge, spacer, removeBtn);
                     row.setAlignment(Pos.CENTER_LEFT);
@@ -97,18 +93,15 @@ public final class ShareExperimentDialog {
         Button addBtn = new Button("Ekle / Güncelle");
         addBtn.getStyleClass().add("ml-btn-primary");
         addBtn.setOnAction(e -> {
-            try {
-                memberService.addOrUpdateMember(
-                        experiment.getId(),
-                        usernameField.getText(),
-                        permBox.getValue()
-                );
-                usernameField.clear();
-                UiHelper.setFeedback(feedback, "Üye yetkisi kaydedildi.", false);
-                refreshMembers.run();
-            } catch (MotusLabException ex) {
-                UiHelper.setFeedback(feedback, ex.getMessage(), true);
-            }
+            String username = usernameField.getText();
+            String permission = permBox.getValue();
+            updateMembers(dialog, feedback,
+                    () -> memberService.addOrUpdateMember(experiment.getId(), username, permission),
+                    () -> {
+                        usernameField.clear();
+                        UiHelper.setFeedback(feedback, "Üye yetkisi kaydedildi.", false);
+                        refreshMembers.run();
+                    });
         });
 
         HBox addRow = new HBox(8, usernameField, permBox, addBtn);
@@ -123,7 +116,26 @@ public final class ShareExperimentDialog {
         content.setPrefWidth(460);
         dialog.getDialogPane().setContent(content);
 
-        refreshMembers.run();
+        dialog.setOnShown(event -> refreshMembers.run());
         dialog.showAndWait();
+    }
+
+    private static void updateMembers(Dialog<Void> dialog, Label feedback, Runnable work, Runnable onSuccess) {
+        dialog.getDialogPane().getContent().setDisable(true);
+        UiTasks.run(() -> {
+            work.run();
+            return null;
+        }, ignored -> {
+            if (dialog.isShowing()) {
+                onSuccess.run();
+            }
+        }, error -> showError(dialog, feedback, error));
+    }
+
+    private static void showError(Dialog<Void> dialog, Label feedback, Throwable error) {
+        if (dialog.isShowing()) {
+            dialog.getDialogPane().getContent().setDisable(false);
+            UiHelper.setFeedback(feedback, UiTasks.errorMessage(error), true);
+        }
     }
 }

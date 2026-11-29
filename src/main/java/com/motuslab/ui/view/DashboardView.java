@@ -3,6 +3,7 @@ package com.motuslab.ui.view;
 import com.motuslab.exception.MotusLabException;
 import com.motuslab.model.Experiment;
 import com.motuslab.model.ExperimentParameter;
+import com.motuslab.model.RunMetric;
 import com.motuslab.model.RunParameterSnapshot;
 import com.motuslab.model.RunSample;
 import com.motuslab.model.RunStatusHistory;
@@ -14,6 +15,7 @@ import com.motuslab.service.ExperimentMemberService;
 import com.motuslab.service.ExperimentService;
 import com.motuslab.service.SimulationRunService;
 import com.motuslab.ui.UiHelper;
+import com.motuslab.ui.UiTasks;
 import com.motuslab.ui.component.ActivityBar;
 import com.motuslab.ui.component.BottomDrawer;
 import com.motuslab.ui.component.ExperimentDetailPane;
@@ -40,9 +42,13 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.StackPane;
 import org.kordamp.ikonli.feather.Feather;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 public class DashboardView extends BorderPane {
 
@@ -82,6 +88,24 @@ public class DashboardView extends BorderPane {
     private final Map<Integer, Map<Integer, String>> parameterDrafts = new HashMap<>();
     private Experiment selectedExperiment;
     private boolean workspaceLoaded;
+    private boolean workspaceLoading;
+    private boolean runsRefreshPending;
+    private boolean compareOnOpen;
+    private String selectedPermission = "NONE";
+    private SimulationRun selectedRun;
+    private long workspaceVersion;
+    private long runSelectionVersion;
+    private Task<?> experimentsLoad;
+    private Task<?> workspaceLoad;
+    private Task<?> runsLoad;
+    private Task<?> runLoad;
+    private final Set<Integer> parameterWrites = new HashSet<>();
+    private final Set<Integer> simulations = new HashSet<>();
+
+    private record ExperimentDetails(String permission, List<ExperimentParameter> parameters) {}
+
+    private record RunData(List<RunSample> samples, List<RunParameterSnapshot> snapshots,
+                           List<RunStatusHistory> history, List<RunMetric> metrics, boolean canManage) {}
 
     public DashboardView(
             User currentUser,
@@ -127,9 +151,9 @@ public class DashboardView extends BorderPane {
                 simulationRunService,
                 new CsvExportService(),
                 this::showFeedback,
-                selectRunId -> {
-                    if (selectedExperiment != null) {
-                        loadRuns(selectedExperiment.getId(), selectRunId);
+                experimentId -> {
+                    if (isSelectedExperiment(experimentId)) {
+                        refreshRuns(null);
                     }
                 }
         );
@@ -141,7 +165,7 @@ public class DashboardView extends BorderPane {
                 () -> handleShareExperiment(selectedExperiment),
                 archive -> handleToggleArchive(selectedExperiment, archive),
                 () -> handleDeleteExperiment(selectedExperiment),
-                () -> comparisonView.setExperiments(cachedExperiments, selectedExperiment),
+                this::openComparison,
                 this::handleRunSelected,
                 this::toggleInspector
         );
@@ -174,8 +198,8 @@ public class DashboardView extends BorderPane {
         activityBar.setDrawerOpen(false);
         rightToolBar.setInspectorOpen(true);
 
+        statusBar.setContext("Hazır", "Deneyler yükleniyor...");
         refreshExperiments();
-        statusBar.setContext("Hazır", cachedExperiments.size() + " deney");
 
         sceneProperty().addListener((obs, oldScene, newScene) -> {
             if (newScene != null) {
@@ -253,6 +277,10 @@ public class DashboardView extends BorderPane {
     }
 
     private void openExperimentWorkspace(Experiment experiment) {
+        openExperimentWorkspace(experiment, false);
+    }
+
+    private void openExperimentWorkspace(Experiment experiment, boolean openComparison) {
         if (experiment == null) {
             return;
         }
@@ -261,13 +289,21 @@ public class DashboardView extends BorderPane {
                 && detailTab != null
                 && workspaceTabs.getTabs().contains(detailTab);
 
-        if (alreadySelected && workspaceLoaded) {
+        if (alreadySelected && (workspaceLoading || workspaceLoaded)) {
             workspaceTabs.getSelectionModel().select(detailTab);
+            if (openComparison) {
+                if (workspaceLoaded) {
+                    detailPane.showComparisonMode();
+                } else {
+                    compareOnOpen = true;
+                }
+            }
             return;
         }
 
         rememberParameterDraft();
         this.selectedExperiment = experiment;
+        compareOnOpen = openComparison;
         renderSelectedExperiment();
 
         if (detailTab != null && workspaceTabs.getTabs().contains(detailTab)) {
@@ -296,90 +332,150 @@ public class DashboardView extends BorderPane {
         rememberParameterDraft();
         detailTab = null;
         selectedExperiment = null;
+        compareOnOpen = false;
+        resetWorkspace();
+        statusBar.setContext("Hazır", cachedExperiments.size() + " deney");
+    }
+
+    private void resetWorkspace() {
+        workspaceVersion++;
         workspaceLoaded = false;
+        workspaceLoading = false;
+        runsRefreshPending = false;
+        selectedPermission = "NONE";
+        if (workspaceLoad != null) {
+            workspaceLoad.cancel(false);
+        }
+        if (runsLoad != null) {
+            runsLoad.cancel(false);
+        }
+        comparisonView.clear();
         detailPane.setRuns(List.of(), null);
         detailPane.renderEmpty();
     }
 
     private void handleRunSelected(SimulationRun run) {
-        if (selectedExperiment == null || run == null) {
-            runResultPane.render(selectedExperiment, null, List.of());
-            bottomDrawer.clear();
-            playbackPane.load(null, null, List.of());
-            if (selectedExperiment != null) {
-                statusBar.setContext(selectedExperiment.getSimulationTypeCode(), selectedExperiment.getTitle());
+        long selection = ++runSelectionVersion;
+        selectedRun = run;
+        if (runLoad != null) {
+            runLoad.cancel(false);
+        }
+        Experiment experiment = selectedExperiment;
+        bottomDrawer.clear();
+        playbackPane.load(null, null, List.of());
+        if (experiment == null || run == null) {
+            runResultPane.showMessage("Sonuçları incelemek için simülasyonu çalıştırın veya üstteki listeden bir çalıştırma seçin.");
+            if (experiment != null) {
+                statusBar.setContext(experiment.getSimulationTypeCode(), experiment.getTitle());
             }
             return;
         }
 
-        List<RunSample> samples = List.of();
-        List<RunParameterSnapshot> snapshots = List.of();
-        List<RunStatusHistory> history = List.of();
-
-        try {
-            snapshots = simulationRunService.getSnapshotsByRun(run.getId());
-            history = simulationRunService.getStatusHistoryByRun(run.getId());
-            if ("COMPLETED".equals(run.getStatus())) {
-                samples = simulationRunService.getSamplesByRun(run.getId());
-                statusBar.setContext(
-                        selectedExperiment.getSimulationTypeCode(),
-                        selectedExperiment.getTitle() + " · " + run.getDisplayName() + " · " + samples.size() + " örnek"
-                );
-            } else {
-                statusBar.setContext(
-                        selectedExperiment.getSimulationTypeCode(),
-                        selectedExperiment.getTitle() + " · " + run.getDisplayName() + " (" + run.getStatus() + ")"
-                );
+        runResultPane.showMessage("Çalıştırma verileri yükleniyor...");
+        statusBar.setContext(experiment.getSimulationTypeCode(), run.getDisplayName() + " yükleniyor...");
+        runLoad = UiTasks.run(() -> loadRunData(experiment, run), data -> {
+            if (selection != runSelectionVersion) {
+                return;
             }
-        } catch (MotusLabException ex) {
-            detailPane.showFeedback("Çalıştırma verileri yüklenemedi: " + ex.getMessage(), true);
-        }
+            runResultPane.render(experiment, run, data.samples(), data.metrics(), data.canManage());
+            bottomDrawer.setRunData(data.samples(), data.snapshots(), data.history());
+            playbackPane.load(experiment, run, data.samples());
+            String summary = "COMPLETED".equals(run.getStatus())
+                    ? data.samples().size() + " örnek" : run.getStatus();
+            statusBar.setContext(experiment.getSimulationTypeCode(),
+                    experiment.getTitle() + " · " + run.getDisplayName() + " · " + summary);
+        }, error -> {
+            if (selection == runSelectionVersion) {
+                runResultPane.showMessage("Çalıştırma verileri yüklenemedi: " + UiTasks.errorMessage(error));
+                statusBar.setContext(experiment.getSimulationTypeCode(), "Çalıştırma verileri yüklenemedi");
+            }
+        });
+    }
 
-        runResultPane.render(selectedExperiment, run, samples);
-        bottomDrawer.setRunData(samples, snapshots, history);
-        playbackPane.load(selectedExperiment, run, samples);
+    private RunData loadRunData(Experiment experiment, SimulationRun run) {
+        int runId = run.getId();
+        List<RunParameterSnapshot> snapshots = simulationRunService.getSnapshotsByRun(runId);
+        List<RunStatusHistory> history = simulationRunService.getStatusHistoryByRun(runId);
+        List<RunSample> samples = "COMPLETED".equals(run.getStatus())
+                ? simulationRunService.getSamplesByRun(runId) : List.of();
+        List<RunMetric> metrics = "FAILED".equals(run.getStatus())
+                ? List.of() : simulationRunService.getMetricsByRun(runId);
+        return new RunData(samples, snapshots, history, metrics, simulationRunService.canManageRun(experiment, run));
     }
 
     private void renderSelectedExperiment() {
-        workspaceLoaded = false;
-        detailPane.setRuns(List.of(), null);
-
-        String permission;
-        try {
-            permission = memberService.getEffectivePermission(selectedExperiment);
-        } catch (MotusLabException ex) {
-            permission = "VIEW";
-        }
-
-        int experimentId = selectedExperiment.getId();
-        List<ExperimentParameter> params;
-        try {
-            params = experimentService.getExperimentParameters(experimentId);
-        } catch (MotusLabException ex) {
-            detailPane.renderExperiment(selectedExperiment, permission, List.of());
-            detailPane.showFeedback(ex.getMessage(), true);
+        resetWorkspace();
+        Experiment experiment = selectedExperiment;
+        long version = workspaceVersion;
+        workspaceLoading = true;
+        detailPane.showWorkspaceMessage("Deney yükleniyor...");
+        if (parameterWrites.contains(experiment.getId())) {
             return;
         }
 
-        detailPane.renderExperiment(selectedExperiment, permission, params);
-        if (!params.isEmpty() && !selectedExperiment.isArchived()
-                && ("OWNER".equals(permission) || "EDIT".equals(permission))) {
-            Map<Integer, String> draft = parameterDrafts.remove(experimentId);
-            if (draft != null) {
-                detailPane.restoreParameterDraft(draft);
+        workspaceLoad = UiTasks.run(() -> loadExperimentDetails(experiment), data -> {
+            if (version != workspaceVersion) {
+                return;
             }
+            selectedPermission = data.permission();
+            detailPane.renderExperiment(experiment, selectedPermission, data.parameters());
+            if (!data.parameters().isEmpty() && canEditSelectedExperiment()) {
+                Map<Integer, String> draft = parameterDrafts.remove(experiment.getId());
+                if (draft != null) {
+                    detailPane.restoreParameterDraft(draft);
+                }
+            }
+            detailPane.setRunningState(simulations.contains(experiment.getId()));
+            loadRuns(null, true);
+        }, error -> {
+            if (version == workspaceVersion) {
+                workspaceLoading = false;
+                detailPane.showWorkspaceMessage("Deney yüklenemedi: " + UiTasks.errorMessage(error));
+                statusBar.setContext(experiment.getSimulationTypeCode(), experiment.getTitle());
+            }
+        });
+    }
+
+    private ExperimentDetails loadExperimentDetails(Experiment experiment) {
+        String permission;
+        try {
+            permission = memberService.getEffectivePermission(experiment);
+        } catch (MotusLabException ex) {
+            permission = "VIEW";
         }
-        workspaceLoaded = loadRuns(experimentId, null);
+        return new ExperimentDetails(permission, experimentService.getExperimentParameters(experiment.getId()));
     }
 
     private void refreshExperiments() {
-        try {
-            cachedExperiments = experimentService.getMyExperiments();
-            explorerPane.setExperiments(cachedExperiments);
-            overviewView.setExperiments(cachedExperiments);
-        } catch (MotusLabException ex) {
-            UiHelper.showError("Deneyler yüklenemedi", ex.getMessage());
+        if (experimentsLoad != null) {
+            experimentsLoad.cancel(false);
         }
+        long version = workspaceVersion;
+        experimentsLoad = UiTasks.run(experimentService::getMyExperiments, experiments -> {
+            cachedExperiments = experiments;
+            explorerPane.setExperiments(experiments);
+            overviewView.setExperiments(experiments);
+            if (selectedExperiment == null) {
+                statusBar.setContext("Hazır", experiments.size() + " deney");
+            } else if (version == workspaceVersion) {
+                Experiment current = selectedExperiment;
+                experiments.stream().filter(e -> e.getId() == current.getId()).findFirst()
+                        .filter(e -> e.isArchived() != current.isArchived()
+                                || !Objects.equals(e.getTitle(), current.getTitle())
+                                || !Objects.equals(e.getDescription(), current.getDescription()))
+                        .ifPresent(updated -> {
+                            rememberParameterDraft();
+                            selectedExperiment = updated;
+                            detailTab.setText(updated.getTitle());
+                            renderSelectedExperiment();
+                        });
+            }
+        }, error -> {
+            if (selectedExperiment == null) {
+                statusBar.setContext("Hazır", "Deneyler yüklenemedi");
+            }
+            UiHelper.showError("Deneyler yüklenemedi", UiTasks.errorMessage(error));
+        });
     }
 
     private void handleNewExperiment() {
@@ -389,115 +485,183 @@ public class DashboardView extends BorderPane {
         });
     }
 
-    private boolean loadRuns(int experimentId, Integer selectRunId) {
-        try {
-            List<SimulationRun> runs = simulationRunService.getRunsByExperiment(experimentId);
-            detailPane.setRuns(runs, selectRunId);
-            return true;
-        } catch (MotusLabException ex) {
-            detailPane.setRuns(List.of(), null);
-            detailPane.showFeedback(ex.getMessage(), true);
-            return false;
+    private void loadRuns(Integer selectRunId, boolean initialLoad) {
+        if (runsLoad != null) {
+            runsLoad.cancel(false);
         }
+        int experimentId = selectedExperiment.getId();
+        long version = workspaceVersion;
+        long selection = runSelectionVersion;
+        runsRefreshPending = false;
+        runsLoad = UiTasks.run(() -> simulationRunService.getRunsByExperiment(experimentId), runs -> {
+            if (version != workspaceVersion) {
+                return;
+            }
+            if (runsRefreshPending) {
+                loadRuns(selection == runSelectionVersion ? selectRunId : null, initialLoad);
+                return;
+            }
+            workspaceLoading = false;
+            workspaceLoaded = true;
+            Integer target = selection == runSelectionVersion ? selectRunId : null;
+            if (target == null && selectedRun != null) {
+                target = selectedRun.getId();
+            }
+            detailPane.setRuns(runs, target);
+            if (compareOnOpen) {
+                compareOnOpen = false;
+                detailPane.showComparisonMode();
+            }
+        }, error -> {
+            if (version == workspaceVersion) {
+                if (runsRefreshPending) {
+                    loadRuns(selection == runSelectionVersion ? selectRunId : null, initialLoad);
+                    return;
+                }
+                workspaceLoading = false;
+                if (initialLoad) {
+                    detailPane.setRuns(List.of(), null);
+                    workspaceLoaded = false;
+                }
+                if (selection == runSelectionVersion || initialLoad) {
+                    detailPane.showFeedback(UiTasks.errorMessage(error), true);
+                }
+            }
+        });
+    }
+
+    private void refreshRuns(Integer selectRunId) {
+        if (workspaceLoading) {
+            runsRefreshPending = true;
+        } else {
+            loadRuns(selectRunId, false);
+        }
+    }
+
+    private boolean canEditSelectedExperiment() {
+        return selectedExperiment != null && !selectedExperiment.isArchived()
+                && ("OWNER".equals(selectedPermission) || "EDIT".equals(selectedPermission));
     }
 
     private void handleRunSimulation(boolean canEdit) {
-        if (selectedExperiment == null) {
-            return;
-        }
-        if (canEdit && !saveParametersSilently()) {
+        Experiment experiment = selectedExperiment;
+        if (experiment == null || workspaceLoading || simulations.contains(experiment.getId())
+                || parameterWrites.contains(experiment.getId())) {
             return;
         }
 
-        int targetExperimentId = selectedExperiment.getId();
+        int experimentId = experiment.getId();
+        long version = workspaceVersion;
+        long selection = runSelectionVersion;
+        Runnable start = () -> executeSimulation(experimentId, version, selection);
+        if (canEdit) {
+            saveParameters(false, start);
+        } else {
+            start.run();
+        }
+    }
+
+    private void executeSimulation(int experimentId, long version, long selection) {
+        simulations.add(experimentId);
         long startNs = System.nanoTime();
-
-        detailPane.setRunningState(true);
-        detailPane.clearFeedback();
-        statusBar.setContext(selectedExperiment.getSimulationTypeCode(), "Simülasyon çalıştırılıyor...");
-
-        Task<SimulationRun> task = new Task<>() {
-            @Override
-            protected SimulationRun call() {
-                return simulationRunService.executeExperiment(targetExperimentId);
-            }
-        };
-
-        task.setOnSucceeded(e -> {
-            long elapsedMs = (System.nanoTime() - startNs) / 1_000_000L;
-            SimulationRun run = task.getValue();
-            statusBar.setLastDuration(elapsedMs);
+        if (version == workspaceVersion) {
+            detailPane.setRunningState(true);
+            detailPane.clearFeedback();
+            statusBar.setContext(selectedExperiment.getSimulationTypeCode(), "Simülasyon çalıştırılıyor...");
+        }
+        UiTasks.run(() -> simulationRunService.executeExperiment(experimentId), run -> {
+            simulations.remove(experimentId);
             refreshExperiments();
-            if (selectedExperiment != null && selectedExperiment.getId() == targetExperimentId) {
+            if (isSelectedExperiment(experimentId)) {
                 detailPane.setRunningState(false);
-                detailPane.showFeedback("Simülasyon tamamlandı (" + run.getDisplayName() + ").", false);
-                loadRuns(targetExperimentId, run.getId());
+                boolean sameSelection = version == workspaceVersion && selection == runSelectionVersion;
+                if (sameSelection) {
+                    statusBar.setLastDuration((System.nanoTime() - startNs) / 1_000_000L);
+                    detailPane.showFeedback("Simülasyon tamamlandı (" + run.getDisplayName() + ").", false);
+                }
+                refreshRuns(sameSelection ? run.getId() : null);
+            }
+        }, error -> {
+            simulations.remove(experimentId);
+            if (isSelectedExperiment(experimentId)) {
+                detailPane.setRunningState(false);
+                if (version == workspaceVersion && selection == runSelectionVersion) {
+                    detailPane.showFeedback(UiTasks.errorMessage(error), true);
+                }
+                refreshRuns(null);
             }
         });
-
-        task.setOnFailed(e -> {
-            Throwable ex = task.getException();
-            String msg = ex != null && ex.getMessage() != null ? ex.getMessage() : "Simülasyon çalıştırılamadı.";
-            if (selectedExperiment != null && selectedExperiment.getId() == targetExperimentId) {
-                detailPane.setRunningState(false);
-                detailPane.showFeedback(msg, true);
-                loadRuns(targetExperimentId, null);
-            }
-        });
-
-        Thread worker = new Thread(task, "motuslab-sim-runner");
-        worker.setDaemon(true);
-        worker.start();
     }
 
     private void handleSaveParameters() {
-        if (saveParametersSilently()) {
-            detailPane.showFeedback("Parametreler kaydedildi.", false);
-        }
+        saveParameters(true, () -> {});
     }
 
-    private boolean saveParametersSilently() {
-        if (selectedExperiment == null) {
-            return false;
+    private void saveParameters(boolean showSuccess, Runnable onSaved) {
+        if (!canEditSelectedExperiment() || workspaceLoading) {
+            return;
         }
+        int experimentId = selectedExperiment.getId();
+        if (parameterWrites.contains(experimentId)) {
+            return;
+        }
+
+        long version = workspaceVersion;
+        long selection = runSelectionVersion;
+        Map<Integer, String> submittedTexts = detailPane.getParameterTexts();
+        Map<Integer, Double> values;
         detailPane.clearFeedback();
         try {
-            Map<Integer, Double> values = detailPane.readParameterValues();
-            experimentService.updateExperimentParameters(selectedExperiment.getId(), values);
-            detailPane.markParametersSaved();
-            return true;
+            values = detailPane.readParameterValues();
         } catch (NumberFormatException ex) {
             detailPane.showFeedback("Tüm parametreler geçerli bir sayı olmalıdır.", true);
-            return false;
-        } catch (MotusLabException ex) {
-            detailPane.showFeedback(ex.getMessage(), true);
-            return false;
+            return;
         }
+
+        parameterWrites.add(experimentId);
+        detailPane.setSavingParameters(true);
+        UiTasks.run(() -> {
+            experimentService.updateExperimentParameters(experimentId, values);
+            return null;
+        }, ignored -> {
+            parameterWrites.remove(experimentId);
+            Map<Integer, String> draft = parameterDrafts.get(experimentId);
+            if (draft != null) {
+                draft.entrySet().removeIf(entry -> Objects.equals(submittedTexts.get(entry.getKey()), entry.getValue()));
+                if (draft.isEmpty()) {
+                    parameterDrafts.remove(experimentId);
+                }
+            }
+            if (version == workspaceVersion) {
+                detailPane.markParametersSaved(submittedTexts);
+                detailPane.setSavingParameters(false);
+                if (showSuccess && selection == runSelectionVersion) {
+                    detailPane.showFeedback("Parametreler kaydedildi.", false);
+                }
+            } else if (isSelectedExperiment(experimentId)) {
+                renderSelectedExperiment();
+            }
+            onSaved.run();
+        }, error -> {
+            parameterWrites.remove(experimentId);
+            if (version == workspaceVersion) {
+                detailPane.setSavingParameters(false);
+                if (selection == runSelectionVersion) {
+                    detailPane.showFeedback(UiTasks.errorMessage(error), true);
+                }
+            } else if (isSelectedExperiment(experimentId)) {
+                renderSelectedExperiment();
+            }
+        });
+    }
+
+    private boolean isSelectedExperiment(int experimentId) {
+        return selectedExperiment != null && selectedExperiment.getId() == experimentId;
     }
 
     private void handleEditExperiment(Experiment target) {
-        if (target == null) {
-            return;
-        }
-        if (EditExperimentDialog.show(target, experimentService)) {
-            int expId = target.getId();
+        if (target != null && EditExperimentDialog.show(target, experimentService)) {
             refreshExperiments();
-            if (selectedExperiment != null && selectedExperiment.getId() == expId) {
-                cachedExperiments.stream()
-                        .filter(e -> e.getId() == expId)
-                        .findFirst()
-                        .ifPresent(updated -> {
-                            rememberParameterDraft();
-                            selectedExperiment = updated;
-                            if (detailTab != null) {
-                                detailTab.setText(updated.getTitle());
-                            }
-                            renderSelectedExperiment();
-                            if (workspaceLoaded) {
-                                detailPane.showFeedback("Deney bilgileri güncellendi.", false);
-                            }
-                        });
-            }
         }
     }
 
@@ -511,26 +675,15 @@ public class DashboardView extends BorderPane {
         if (target == null) {
             return;
         }
-        try {
-            int expId = target.getId();
-            experimentService.setExperimentArchived(expId, archive);
-            refreshExperiments();
-            if (selectedExperiment != null && selectedExperiment.getId() == expId) {
-                cachedExperiments.stream()
-                        .filter(e -> e.getId() == expId)
-                        .findFirst()
-                        .ifPresent(updated -> {
-                            rememberParameterDraft();
-                            selectedExperiment = updated;
-                            renderSelectedExperiment();
-                            if (workspaceLoaded) {
-                                detailPane.showFeedback(archive ? "Deney arşivlendi." : "Deney arşivden çıkarıldı.", false);
-                            }
-                        });
+        long version = workspaceVersion;
+        UiTasks.run(() -> {
+            experimentService.setExperimentArchived(target.getId(), archive);
+            return null;
+        }, ignored -> refreshExperiments(), error -> {
+            if (version == workspaceVersion) {
+                UiHelper.showError("İşlem başarısız", UiTasks.errorMessage(error));
             }
-        } catch (MotusLabException ex) {
-            UiHelper.showError("İşlem başarısız", ex.getMessage());
-        }
+        });
     }
 
     private void handleDeleteExperiment(Experiment target) {
@@ -543,18 +696,23 @@ public class DashboardView extends BorderPane {
                 "Bu deney ve tüm çalıştırma geçmişi kalıcı olarak silinecek. Emin misiniz?"
         );
         if (confirmed) {
-            try {
-                int expId = target.getId();
-                experimentService.deleteExperiment(expId);
-                if (selectedExperiment != null && selectedExperiment.getId() == expId) {
+            int experimentId = target.getId();
+            long version = workspaceVersion;
+            UiTasks.run(() -> {
+                experimentService.deleteExperiment(experimentId);
+                return null;
+            }, ignored -> {
+                if (isSelectedExperiment(experimentId)) {
                     workspaceTabs.getTabs().remove(detailTab);
                     closeExperimentWorkspace();
                 }
-                parameterDrafts.remove(expId);
+                parameterDrafts.remove(experimentId);
                 refreshExperiments();
-            } catch (MotusLabException ex) {
-                UiHelper.showError("Deney silinemedi", ex.getMessage());
-            }
+            }, error -> {
+                if (version == workspaceVersion) {
+                    UiHelper.showError("Deney silinemedi", UiTasks.errorMessage(error));
+                }
+            });
         }
     }
 
@@ -564,15 +722,11 @@ public class DashboardView extends BorderPane {
 
     private void handleShortcut(KeyEvent e) {
         if (e.getCode() == KeyCode.F5 || (e.isControlDown() && e.getCode() == KeyCode.R)) {
-            if (selectedExperiment != null && !selectedExperiment.isArchived()) {
-                String perm = "VIEW";
-                try {
-                    perm = memberService.getEffectivePermission(selectedExperiment);
-                } catch (MotusLabException ignored) {
-                }
-                if ("OWNER".equals(perm) || "EDIT".equals(perm) || "RUN".equals(perm)) {
-                    handleRunSimulation("OWNER".equals(perm) || "EDIT".equals(perm));
-                }
+            if (canEditSelectedExperiment()) {
+                handleRunSimulation(true);
+            } else if (selectedExperiment != null && !selectedExperiment.isArchived()
+                    && "RUN".equals(selectedPermission)) {
+                handleRunSimulation(false);
             }
             e.consume();
         } else if (e.isControlDown() && e.getCode() == KeyCode.S) {
@@ -601,10 +755,17 @@ public class DashboardView extends BorderPane {
 
     private void openDefaultComparison() {
         if (!cachedExperiments.isEmpty()) {
-            openExperimentWorkspace(cachedExperiments.getFirst());
-            if (workspaceLoaded) {
-                detailPane.showComparisonMode();
-            }
+            openExperimentWorkspace(cachedExperiments.getFirst(), true);
+        }
+    }
+
+    private void openComparison() {
+        if (cachedExperiments.stream().anyMatch(experiment -> experiment.getId() == selectedExperiment.getId())) {
+            comparisonView.setExperiments(cachedExperiments, selectedExperiment);
+        } else {
+            List<Experiment> choices = new ArrayList<>(cachedExperiments);
+            choices.addFirst(selectedExperiment);
+            comparisonView.setExperiments(choices, selectedExperiment);
         }
     }
 }

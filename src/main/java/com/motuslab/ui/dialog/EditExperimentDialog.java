@@ -1,6 +1,5 @@
 package com.motuslab.ui.dialog;
 
-import com.motuslab.exception.MotusLabException;
 import com.motuslab.model.Experiment;
 import com.motuslab.service.ExperimentService;
 import com.motuslab.ui.UiHelper;
@@ -43,23 +42,18 @@ public final class EditExperimentDialog {
         content.setPrefWidth(400);
         dialog.getDialogPane().setContent(content);
 
-        boolean[] savedRef = {false};
         Button saveBtn = (Button) dialog.getDialogPane().lookupButton(saveBtnType);
         saveBtn.addEventFilter(ActionEvent.ACTION, event -> {
-            try {
-                experimentService.updateExperimentDetails(
-                        experiment.getId(),
-                        titleField.getText(),
-                        descArea.getText()
-                );
-                savedRef[0] = true;
-            } catch (MotusLabException ex) {
-                UiHelper.showError("Deney güncellenemedi", ex.getMessage());
-                event.consume();
-            }
+            event.consume();
+            String title = titleField.getText();
+            String description = descArea.getText();
+            UiHelper.submitDialog(dialog, () -> {
+                experimentService.updateExperimentDetails(experiment.getId(), title, description);
+                return true;
+            }, "Deney güncellenemedi");
         });
 
-        dialog.setResultConverter(button -> button == saveBtnType && savedRef[0]);
+        dialog.setResultConverter(button -> null);
 
         return dialog.showAndWait().orElse(false);
     }

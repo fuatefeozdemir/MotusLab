@@ -1,12 +1,14 @@
 package com.motuslab.ui.view;
 
-import com.motuslab.exception.MotusLabException;
 import com.motuslab.model.SimulationTypeStat;
 import com.motuslab.model.User;
 import com.motuslab.service.AdminService;
 import com.motuslab.ui.UiHelper;
+import com.motuslab.ui.UiTasks;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
+import javafx.concurrent.Task;
+import javafx.scene.Node;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
@@ -25,7 +27,6 @@ import javafx.scene.layout.VBox;
 import org.kordamp.ikonli.feather.Feather;
 
 import java.time.format.DateTimeFormatter;
-import java.util.List;
 
 public class ProfileAdminView extends ScrollPane {
 
@@ -40,6 +41,8 @@ public class ProfileAdminView extends ScrollPane {
     private Button updateRoleBtn;
     private Button toggleActiveBtn;
     private Label feedbackLabel;
+    private Task<?> usersLoad;
+    private boolean changingUser;
 
     public ProfileAdminView(User currentUser, AdminService adminService, Runnable onLogout) {
         this.currentUser = currentUser;
@@ -84,15 +87,17 @@ public class ProfileAdminView extends ScrollPane {
     }
 
     public void refresh() {
-        if (currentUser.isAdmin()) {
-            if (statsTable != null) {
-                reloadStats();
-            }
-            if (userTable != null) {
-                reloadUsers();
+        if (!currentUser.isAdmin()) {
+            return;
+        }
+        UiTasks.run(adminService::getAllRoleNames, roles -> {
+            if (UiHelper.isShowing(this)) {
+                roleBox.setItems(FXCollections.observableArrayList(roles));
                 syncControls();
             }
-        }
+        }, error -> showError(feedbackLabel, error));
+        reloadStats();
+        reloadUsers();
     }
 
     private VBox buildProfileCard() {
@@ -119,19 +124,16 @@ public class ProfileAdminView extends ScrollPane {
 
         Button saveNameBtn = new Button("Kaydet");
         saveNameBtn.getStyleClass().add("ml-btn-secondary");
+        HBox nameRow = new HBox(10, fullNameField, saveNameBtn);
         saveNameBtn.setOnAction(e -> {
-            try {
-                adminService.updateOwnProfile(fullNameField.getText());
+            String fullName = fullNameField.getText();
+            runProfileChange(nameRow, profileFeedback, () -> adminService.updateOwnProfile(fullName), () -> {
                 UiHelper.setFeedback(profileFeedback, "Ad soyad bilgisi güncellendi.", false);
-                if (currentUser.isAdmin() && userTable != null) {
+                if (currentUser.isAdmin()) {
                     reloadUsers();
                 }
-            } catch (MotusLabException ex) {
-                UiHelper.setFeedback(profileFeedback, ex.getMessage(), true);
-            }
+            });
         });
-
-        HBox nameRow = new HBox(10, fullNameField, saveNameBtn);
         nameRow.setAlignment(Pos.CENTER_LEFT);
         Label nameKey = new Label("Ad Soyad");
         nameKey.getStyleClass().add("ml-text-secondary");
@@ -154,23 +156,19 @@ public class ProfileAdminView extends ScrollPane {
 
         Button changePwdBtn = new Button("Şifreyi Güncelle");
         changePwdBtn.getStyleClass().add("ml-btn-primary");
-        changePwdBtn.setOnAction(e -> {
-            try {
-                adminService.changeOwnPassword(
-                        currentPwdField.getText(),
-                        newPwdField.getText(),
-                        confirmPwdField.getText()
-                );
-                currentPwdField.clear();
-                newPwdField.clear();
-                confirmPwdField.clear();
-                UiHelper.setFeedback(profileFeedback, "Şifreniz başarıyla güncellendi.", false);
-            } catch (MotusLabException ex) {
-                UiHelper.setFeedback(profileFeedback, ex.getMessage(), true);
-            }
-        });
-
         HBox pwdRow = new HBox(10, currentPwdField, newPwdField, confirmPwdField, changePwdBtn);
+        changePwdBtn.setOnAction(e -> {
+            String currentPassword = currentPwdField.getText();
+            String newPassword = newPwdField.getText();
+            String confirmPassword = confirmPwdField.getText();
+            runProfileChange(pwdRow, profileFeedback,
+                    () -> adminService.changeOwnPassword(currentPassword, newPassword, confirmPassword), () -> {
+                        currentPwdField.clear();
+                        newPwdField.clear();
+                        confirmPwdField.clear();
+                        UiHelper.setFeedback(profileFeedback, "Şifreniz başarıyla güncellendi.", false);
+                    });
+        });
         pwdRow.setAlignment(Pos.CENTER_LEFT);
 
         VBox card = new VBox(12, sectionTitle, grid, new Separator(), pwdTitle, pwdRow, profileFeedback);
@@ -260,38 +258,24 @@ public class ProfileAdminView extends ScrollPane {
         feedbackLabel.setWrapText(true);
         UiHelper.clearFeedback(feedbackLabel);
 
-        try {
-            roleBox.setItems(FXCollections.observableArrayList(adminService.getAllRoleNames()));
-        } catch (MotusLabException ex) {
-            UiHelper.setFeedback(feedbackLabel, ex.getMessage(), true);
-        }
-
-        userTable.getSelectionModel().selectedItemProperty().addListener((obs, o, n) -> syncControls());
+        userTable.getSelectionModel().selectedItemProperty().addListener((obs, oldUser, newUser) -> syncControls());
+        syncControls();
 
         updateRoleBtn.setOnAction(e -> {
             User selected = userTable.getSelectionModel().getSelectedItem();
-            if (selected == null) return;
-            try {
-                adminService.changeUserRole(selected.getId(), roleBox.getValue());
-                UiHelper.setFeedback(feedbackLabel, selected.getUsername() + " kullanıcısının rolü güncellendi.", false);
-                reloadUsers();
-                syncControls();
-            } catch (MotusLabException ex) {
-                UiHelper.setFeedback(feedbackLabel, ex.getMessage(), true);
+            String role = roleBox.getValue();
+            if (selected != null) {
+                runUserChange(selected, () -> adminService.changeUserRole(selected.getId(), role),
+                        selected.getUsername() + " kullanıcısının rolü güncellendi.");
             }
         });
 
         toggleActiveBtn.setOnAction(e -> {
             User selected = userTable.getSelectionModel().getSelectedItem();
-            if (selected == null) return;
-            boolean targetActive = !selected.isActive();
-            try {
-                adminService.setUserActive(selected.getId(), targetActive);
-                UiHelper.setFeedback(feedbackLabel, selected.getUsername() + (targetActive ? " aktif edildi." : " pasife alındı."), false);
-                reloadUsers();
-                syncControls();
-            } catch (MotusLabException ex) {
-                UiHelper.setFeedback(feedbackLabel, ex.getMessage(), true);
+            if (selected != null) {
+                boolean targetActive = !selected.isActive();
+                runUserChange(selected, () -> adminService.setUserActive(selected.getId(), targetActive),
+                        selected.getUsername() + (targetActive ? " aktif edildi." : " pasife alındı."));
             }
         });
 
@@ -303,28 +287,77 @@ public class ProfileAdminView extends ScrollPane {
         return card;
     }
 
-    private void reloadStats() {
-        try {
-            statsTable.setItems(FXCollections.observableArrayList(adminService.getSimulationTypeStats()));
-        } catch (MotusLabException ex) {
-            if (feedbackLabel != null) {
-                UiHelper.setFeedback(feedbackLabel, ex.getMessage(), true);
+    private void runProfileChange(Node controls, Label feedback, Runnable work, Runnable onSuccess) {
+        controls.setDisable(true);
+        UiTasks.run(() -> {
+            work.run();
+            return null;
+        }, ignored -> {
+            if (UiHelper.isShowing(this)) {
+                controls.setDisable(false);
+                onSuccess.run();
             }
-        }
+        }, error -> {
+            controls.setDisable(false);
+            showError(feedback, error);
+        });
+    }
+
+    private void runUserChange(User target, Runnable work, String message) {
+        changingUser = true;
+        syncControls();
+        UiTasks.run(() -> {
+            work.run();
+            return null;
+        }, ignored -> {
+            if (UiHelper.isShowing(this)) {
+                changingUser = false;
+                syncControls();
+                if (userTable.getSelectionModel().getSelectedItem() == target) {
+                    UiHelper.setFeedback(feedbackLabel, message, false);
+                }
+                reloadUsers();
+            }
+        }, error -> {
+            if (UiHelper.isShowing(this)) {
+                changingUser = false;
+                syncControls();
+                if (userTable.getSelectionModel().getSelectedItem() == target) {
+                    showError(feedbackLabel, error);
+                }
+            }
+        });
+    }
+
+    private void reloadStats() {
+        UiTasks.run(adminService::getSimulationTypeStats, stats -> {
+            if (UiHelper.isShowing(this)) {
+                statsTable.setItems(FXCollections.observableArrayList(stats));
+            }
+        }, error -> showError(feedbackLabel, error));
     }
 
     private void reloadUsers() {
-        User prev = userTable.getSelectionModel().getSelectedItem();
-        Integer prevId = prev != null ? prev.getId() : null;
-        try {
-            List<User> users = adminService.getAllUsers();
-            userTable.setItems(FXCollections.observableArrayList(users));
-            if (prevId != null) {
-                users.stream().filter(u -> u.getId() == prevId).findFirst()
-                        .ifPresent(u -> userTable.getSelectionModel().select(u));
+        if (usersLoad != null) {
+            usersLoad.cancel(false);
+        }
+        usersLoad = UiTasks.run(adminService::getAllUsers, users -> {
+            if (!UiHelper.isShowing(this)) {
+                return;
             }
-        } catch (MotusLabException ex) {
-            UiHelper.setFeedback(feedbackLabel, ex.getMessage(), true);
+            User selected = userTable.getSelectionModel().getSelectedItem();
+            userTable.setItems(FXCollections.observableArrayList(users));
+            if (selected != null) {
+                users.stream().filter(user -> user.getId() == selected.getId()).findFirst()
+                        .ifPresent(user -> userTable.getSelectionModel().select(user));
+            }
+            syncControls();
+        }, error -> showError(feedbackLabel, error));
+    }
+
+    private void showError(Label feedback, Throwable error) {
+        if (UiHelper.isShowing(this)) {
+            UiHelper.setFeedback(feedback, UiTasks.errorMessage(error), true);
         }
     }
 
@@ -333,9 +366,10 @@ public class ProfileAdminView extends ScrollPane {
         boolean none = selected == null;
         boolean isSelf = !none && selected.getId() == currentUser.getId();
 
-        roleBox.setDisable(none || isSelf);
-        updateRoleBtn.setDisable(none || isSelf);
-        toggleActiveBtn.setDisable(none || isSelf);
+        boolean roleUnavailable = changingUser || none || isSelf || roleBox.getItems().isEmpty();
+        roleBox.setDisable(roleUnavailable);
+        updateRoleBtn.setDisable(roleUnavailable);
+        toggleActiveBtn.setDisable(changingUser || none || isSelf);
 
         if (!none) {
             roleBox.getSelectionModel().select(selected.getRoleName());

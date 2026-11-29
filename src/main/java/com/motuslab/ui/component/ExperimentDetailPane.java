@@ -80,7 +80,10 @@ public class ExperimentDetailPane extends BorderPane {
     private double lastInspectorDivider = 0.74;
 
     private Button runSimButton;
+    private Button saveBtn;
     private ProgressIndicator runProgress;
+    private boolean running;
+    private boolean savingParameters;
     private boolean updatingRunSelector = false;
 
     public ExperimentDetailPane(
@@ -156,6 +159,21 @@ public class ExperimentDetailPane extends BorderPane {
         setCenter(null);
         splitPane = null;
         inspectorPane = null;
+        saveBtn = null;
+        runSimButton = null;
+        runProgress = null;
+        running = false;
+        savingParameters = false;
+    }
+
+    public void showWorkspaceMessage(String message) {
+        Label label = new Label(message);
+        label.setWrapText(true);
+        label.getStyleClass().add("ml-text-muted");
+        StackPane placeholder = new StackPane(label);
+        placeholder.getStyleClass().add("ml-island");
+        placeholder.setPadding(new Insets(20));
+        setCenter(placeholder);
     }
 
     public void renderExperiment(Experiment experiment, String permission, List<ExperimentParameter> params) {
@@ -298,9 +316,19 @@ public class ExperimentDetailPane extends BorderPane {
     }
 
     public void markParametersSaved() {
+        markParametersSaved(getParameterTexts());
+    }
+
+    public void markParametersSaved(Map<Integer, String> submittedTexts) {
         savedParameterTexts.clear();
-        parameterInputs.forEach((id, input) -> savedParameterTexts.put(id, input.getText()));
-        setUnsavedVisible(false);
+        savedParameterTexts.putAll(submittedTexts);
+        setUnsavedVisible(!getParameterDraft().isEmpty());
+    }
+
+    public Map<Integer, String> getParameterTexts() {
+        Map<Integer, String> texts = new LinkedHashMap<>();
+        parameterInputs.forEach((id, input) -> texts.put(id, input.getText()));
+        return texts;
     }
 
     public Map<Integer, String> getParameterDraft() {
@@ -468,7 +496,7 @@ public class ExperimentDetailPane extends BorderPane {
         pane.setMaxWidth(420);
 
         if (canEdit) {
-            Button saveBtn = new Button("Parametreleri Kaydet", UiHelper.icon(Feather.SAVE, 14));
+            saveBtn = new Button("Parametreleri Kaydet", UiHelper.icon(Feather.SAVE, 14));
             saveBtn.getStyleClass().add("ml-btn-secondary");
             saveBtn.setGraphicTextGap(6);
             saveBtn.setMaxWidth(Double.MAX_VALUE);
@@ -488,7 +516,8 @@ public class ExperimentDetailPane extends BorderPane {
         SimulationRun target = null;
         if (selectRunId != null) {
             target = runs.stream().filter(r -> r.getId() == selectRunId).findFirst().orElse(null);
-        } else if (!runs.isEmpty()) {
+        }
+        if (target == null && !runs.isEmpty()) {
             target = runs.getFirst();
         }
 
@@ -513,13 +542,28 @@ public class ExperimentDetailPane extends BorderPane {
     }
 
     public void setRunningState(boolean running) {
+        this.running = running;
+        updateParameterActions();
         if (runSimButton != null) {
-            runSimButton.setDisable(running);
             runSimButton.setText(running ? "Çalıştırılıyor..." : "Çalıştır");
         }
         if (runProgress != null) {
             runProgress.setVisible(running);
             runProgress.setManaged(running);
+        }
+    }
+
+    public void setSavingParameters(boolean saving) {
+        savingParameters = saving;
+        updateParameterActions();
+    }
+
+    private void updateParameterActions() {
+        if (runSimButton != null) {
+            runSimButton.setDisable(running || savingParameters);
+        }
+        if (saveBtn != null) {
+            saveBtn.setDisable(savingParameters);
         }
     }
 
