@@ -10,7 +10,6 @@ import com.motuslab.model.RunStatusHistory;
 import com.motuslab.model.SimulationRun;
 import com.motuslab.model.User;
 import com.motuslab.service.AdminService;
-import com.motuslab.service.CsvExportService;
 import com.motuslab.service.ExperimentMemberService;
 import com.motuslab.service.ExperimentService;
 import com.motuslab.service.SimulationRunService;
@@ -23,6 +22,7 @@ import com.motuslab.ui.component.ExperimentDetailPane.Mode;
 import com.motuslab.ui.component.ExplorerPane;
 import com.motuslab.ui.component.PlaybackPane;
 import com.motuslab.ui.component.RightToolBar;
+import com.motuslab.ui.component.RunActionsPane;
 import com.motuslab.ui.component.RunResultPane;
 import com.motuslab.ui.component.StatusBar;
 import com.motuslab.ui.dialog.EditExperimentDialog;
@@ -91,14 +91,16 @@ public class DashboardView extends BorderPane {
 
     private record ExperimentDetails(String permission, List<ExperimentParameter> parameters) {}
 
-    private record ChartData(List<RunMetric> metrics, boolean canManage) {}
-
     private record AuditData(List<RunParameterSnapshot> snapshots, List<RunStatusHistory> history) {}
 
     private static final class RunPart<T> {
         private Task<?> task;
         private T data;
         private String error;
+
+        private boolean isLoading() {
+            return task != null && data == null && error == null;
+        }
 
         private void cancel() {
             if (task != null) {
@@ -111,7 +113,8 @@ public class DashboardView extends BorderPane {
         private final Experiment experiment;
         private final SimulationRun run;
         private final RunPart<List<RunSample>> samples = new RunPart<>();
-        private final RunPart<ChartData> charts = new RunPart<>();
+        private final RunPart<List<RunMetric>> metrics = new RunPart<>();
+        private final RunPart<Boolean> management = new RunPart<>();
         private final RunPart<AuditData> audit = new RunPart<>();
         private boolean chartsRendered;
         private boolean playbackRendered;
@@ -122,11 +125,15 @@ public class DashboardView extends BorderPane {
             if (!"COMPLETED".equals(run.getStatus())) {
                 samples.data = List.of();
             }
+            if ("FAILED".equals(run.getStatus())) {
+                metrics.data = List.of();
+            }
         }
 
         private void cancelLoads() {
             samples.cancel();
-            charts.cancel();
+            metrics.cancel();
+            management.cancel();
             audit.cancel();
         }
     }
@@ -502,6 +509,7 @@ public class DashboardView extends BorderPane {
         private final PlaybackPane playbackPane = new PlaybackPane();
         private final ComparisonView comparisonView = new ComparisonView(simulationRunService);
         private final RunResultPane runResultPane;
+        private final RunActionsPane runActions;
         private final ExperimentDetailPane detailPane;
 
         private Mode preferredMode;
@@ -522,8 +530,8 @@ public class DashboardView extends BorderPane {
         private ExperimentWorkspace(Experiment experiment, Mode preferredMode) {
             this.experiment = experiment;
             this.preferredMode = preferredMode;
-            runResultPane = new RunResultPane(simulationRunService, new CsvExportService(),
-                    this::showFeedback, DashboardView.this::handleRunsChanged);
+            runResultPane = new RunResultPane();
+            runActions = new RunActionsPane(simulationRunService, this::showFeedback, DashboardView.this::handleRunsChanged);
             ExperimentDetailPane.Actions actions = new ExperimentDetailPane.Actions(
                     this::handleRunSimulation,
                     this::handleSaveParameters,
@@ -536,7 +544,7 @@ public class DashboardView extends BorderPane {
                     this::handleModeChanged,
                     DashboardView.this::toggleInspector
             );
-            detailPane = new ExperimentDetailPane(runResultPane, playbackPane, comparisonView, actions);
+            detailPane = new ExperimentDetailPane(runResultPane, runActions, playbackPane, comparisonView, actions);
             tab = new Tab(experiment.getTitle(), detailPane);
             tab.setGraphic(UiHelper.icon(Feather.SLIDERS, 13));
             tab.setUserData(this);
@@ -635,6 +643,7 @@ public class DashboardView extends BorderPane {
                 selectedRun.cancelLoads();
             }
             runResultPane.clear();
+            runActions.selectRun(experiment, run);
             selectedRun = run == null ? null : new RunSelection(experiment, run);
             if (run != null) {
                 preferredRunId = run.getId();
@@ -676,27 +685,28 @@ public class DashboardView extends BorderPane {
             if (chartsVisible || playbackVisible || drawerVisible) {
                 loadRunPart(selection, selection.samples, () -> simulationRunService.getSamplesByRun(selection.run.getId()));
             }
+            loadRunPart(selection, selection.management,
+                    () -> simulationRunService.canManageRun(selection.experiment, selection.run));
+            boolean loading = selection.management.isLoading() || selection.samples.isLoading()
+                    || (chartsVisible && selection.metrics.isLoading()) || (drawerVisible && selection.audit.isLoading());
+            runActions.setRunData(selection.samples.data != null ? selection.samples.data : List.of(),
+                    Boolean.TRUE.equals(selection.management.data), loading);
         }
 
         private void updateCharts(RunSelection selection) {
             if (selection.chartsRendered) {
                 return;
             }
-            String error = selection.samples.error != null ? selection.samples.error : selection.charts.error;
-            ChartData charts = selection.charts.data;
+            String error = selection.samples.error != null ? selection.samples.error : selection.metrics.error;
             if (error != null) {
                 runResultPane.showMessage("Çalıştırma verileri yüklenemedi: " + error);
                 selection.chartsRendered = true;
-            } else if (charts != null && selection.samples.data != null) {
-                runResultPane.render(selection.experiment, selection.run, selection.samples.data, charts.metrics(), charts.canManage());
+            } else if (selection.metrics.data != null && selection.samples.data != null) {
+                runResultPane.render(selection.experiment, selection.run, selection.samples.data, selection.metrics.data);
                 selection.chartsRendered = true;
             } else {
                 runResultPane.showMessage("Çalıştırma verileri yükleniyor...");
-                loadRunPart(selection, selection.charts, () -> {
-                    List<RunMetric> metrics = "FAILED".equals(selection.run.getStatus())
-                            ? List.of() : simulationRunService.getMetricsByRun(selection.run.getId());
-                    return new ChartData(metrics, simulationRunService.canManageRun(selection.experiment, selection.run));
-                });
+                loadRunPart(selection, selection.metrics, () -> simulationRunService.getMetricsByRun(selection.run.getId()));
             }
         }
 

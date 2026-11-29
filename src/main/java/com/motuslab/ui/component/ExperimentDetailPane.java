@@ -5,6 +5,7 @@ import com.motuslab.model.ExperimentParameter;
 import com.motuslab.model.SimulationRun;
 import com.motuslab.ui.UiHelper;
 import com.motuslab.ui.view.ComparisonView;
+import javafx.beans.binding.Bindings;
 import javafx.collections.FXCollections;
 import javafx.css.PseudoClass;
 import javafx.geometry.Insets;
@@ -66,6 +67,7 @@ public class ExperimentDetailPane extends BorderPane {
     private static final String SAVING_MESSAGE = "Parametreler kaydediliyor…";
 
     private final RunResultPane runResultPane;
+    private final RunActionsPane runActions;
     private final PlaybackPane playbackPane;
     private final ComparisonView comparisonView;
     private final Actions actions;
@@ -103,11 +105,13 @@ public class ExperimentDetailPane extends BorderPane {
 
     public ExperimentDetailPane(
             RunResultPane runResultPane,
+            RunActionsPane runActions,
             PlaybackPane playbackPane,
             ComparisonView comparisonView,
             Actions actions
     ) {
         this.runResultPane = runResultPane;
+        this.runActions = runActions;
         this.playbackPane = playbackPane;
         this.comparisonView = comparisonView;
         this.actions = actions;
@@ -139,8 +143,8 @@ public class ExperimentDetailPane extends BorderPane {
 
     private void configureRunSelector() {
         runSelector.setPromptText("Çalıştırma seçin");
-        runSelector.setMinWidth(0);
-        runSelector.setPrefWidth(250);
+        runSelector.setMinWidth(92);
+        runSelector.setPrefWidth(184);
         runSelector.setCellFactory(lv -> createRunCell());
         runSelector.setButtonCell(createRunCell());
         runSelector.valueProperty().addListener((obs, oldVal, newVal) -> {
@@ -320,12 +324,18 @@ public class ExperimentDetailPane extends BorderPane {
         Label runLabel = new Label("Çalıştırma:");
         runLabel.getStyleClass().add("ml-text-muted");
         runLabel.setLabelFor(runSelector);
-        HBox runGroup = new HBox(10, runLabel, runSelector);
+        HBox runGroup = new HBox(8, runLabel, runSelector, runActions);
         runGroup.setAlignment(Pos.CENTER_LEFT);
 
-        FlowPane subToolbar = new FlowPane(10, 8, modeBar, runGroup);
+        FlowPane subToolbar = new FlowPane(10, 8, modeBar, runGroup) {
+            @Override
+            protected double computeMinWidth(double height) {
+                return snappedLeftInset() + Math.max(modeBar.prefWidth(-1), runGroup.minWidth(-1)) + snappedRightInset();
+            }
+        };
         subToolbar.setAlignment(Pos.CENTER_LEFT);
         subToolbar.setRowValignment(VPos.CENTER);
+        runGroup.maxWidthProperty().bind(subToolbar.widthProperty());
 
         VBox topSection = new VBox(10, headerBar, subToolbar, feedbackRow);
         topSection.setPadding(new Insets(16, 20, 10, 20));
@@ -572,10 +582,16 @@ public class ExperimentDetailPane extends BorderPane {
             topRow.setAlignment(Pos.CENTER_LEFT);
             if (canEdit) {
                 Button defaultBtn = new Button("", UiHelper.icon(Feather.ROTATE_CCW, 13));
-                defaultBtn.getStyleClass().add("ml-icon-btn");
+                defaultBtn.getStyleClass().addAll("ml-icon-btn", "ml-param-reset");
                 defaultBtn.setTooltip(new Tooltip("Varsayılana Dön"));
                 defaultBtn.setAccessibleText("Varsayılana Dön — " + param.getParameterName());
-                defaultBtn.setOnAction(e -> valueField.setText(Double.toString(param.getDefaultValue())));
+                defaultBtn.setOnAction(e -> {
+                    valueField.requestFocus();
+                    valueField.setText(Double.toString(param.getDefaultValue()));
+                });
+                defaultBtn.visibleProperty().bind(Bindings.createBooleanBinding(
+                        () -> parseParameterValue(valueField.getText()) != param.getDefaultValue(),
+                        valueField.textProperty()));
                 topRow.getChildren().add(defaultBtn);
             }
 
@@ -767,9 +783,12 @@ public class ExperimentDetailPane extends BorderPane {
                 super.updateItem(item, empty);
                 if (empty || item == null) {
                     setText(null);
+                    setTooltip(null);
                 } else {
                     String time = item.getCreatedAt() != null ? item.getCreatedAt().format(DATE_FMT) : "-";
                     setText(item.getDisplayName() + " · " + item.getStatus() + " (" + time + ")");
+                    String user = item.getTriggeredByUsername();
+                    setTooltip(new Tooltip(getText() + (user == null || user.isBlank() ? "" : " · @" + user)));
                 }
             }
         };

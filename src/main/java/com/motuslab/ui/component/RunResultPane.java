@@ -4,11 +4,7 @@ import com.motuslab.model.Experiment;
 import com.motuslab.model.RunMetric;
 import com.motuslab.model.RunSample;
 import com.motuslab.model.SimulationRun;
-import com.motuslab.service.CsvExportService;
-import com.motuslab.service.SimulationRunService;
 import com.motuslab.ui.UiHelper;
-import com.motuslab.ui.UiTasks;
-import com.motuslab.ui.dialog.EditRunDialog;
 import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -18,49 +14,28 @@ import javafx.scene.chart.XYChart;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tooltip;
-import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
-import javafx.stage.FileChooser;
 import org.kordamp.ikonli.feather.Feather;
 
-import java.io.File;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.function.BiConsumer;
-import java.util.function.IntConsumer;
 import java.util.function.ToDoubleFunction;
 
 public class RunResultPane extends VBox {
 
     private static final int MAX_CHART_POINTS = 500;
-    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss");
+    private static final double METRIC_GAP = 12;
+    private static final double MIN_METRIC_WIDTH = 155;
 
-    private final SimulationRunService simulationRunService;
-    private final CsvExportService csvExportService;
-    private final BiConsumer<String, Boolean> feedbackHandler;
-    private final IntConsumer onRunsChanged;
-    private long renderVersion;
-
-    public RunResultPane(
-            SimulationRunService simulationRunService,
-            CsvExportService csvExportService,
-            BiConsumer<String, Boolean> feedbackHandler,
-            IntConsumer onRunsChanged
-    ) {
+    public RunResultPane() {
         super(16);
-        this.simulationRunService = simulationRunService;
-        this.csvExportService = csvExportService;
-        this.feedbackHandler = feedbackHandler;
-        this.onRunsChanged = onRunsChanged;
     }
 
     public void clear() {
-        renderVersion++;
         getChildren().clear();
     }
 
@@ -73,57 +48,8 @@ public class RunResultPane extends VBox {
     }
 
     public void render(Experiment experiment, SimulationRun run, List<RunSample> allSamples,
-                       List<RunMetric> metrics, boolean canManage) {
-        long version = ++renderVersion;
-        getChildren().clear();
-
-        // --- Çalıştırma Üst Şeridi ---
-        Label runTitle = new Label(run.getDisplayName());
-        runTitle.getStyleClass().add("ml-section-title");
-
-        String timeText = run.getCreatedAt() != null ? run.getCreatedAt().format(DATE_FMT) : "-";
-        Label runMeta = new Label(run.getStatus() + "  ·  " + timeText + "  ·  @" + run.getTriggeredByUsername());
-        runMeta.getStyleClass().addAll("ml-text-muted", "ml-mono");
-
-        VBox titleGroup = new VBox(2, runTitle, runMeta);
-
-        Region spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
-
-        HBox runHeader = new HBox(8, titleGroup, spacer);
-        runHeader.setAlignment(Pos.CENTER_LEFT);
-
-        if (canManage) {
-            Button editRunBtn = new Button("", UiHelper.icon(Feather.EDIT_2, 14));
-            editRunBtn.getStyleClass().add("ml-icon-btn");
-            editRunBtn.setTooltip(new Tooltip("Çalıştırma Adını / Notunu Düzenle"));
-            editRunBtn.setOnAction(e -> {
-                if (EditRunDialog.show(run, simulationRunService)) {
-                    if (version == renderVersion) {
-                        feedbackHandler.accept("Çalıştırma bilgileri güncellendi.", false);
-                    }
-                    onRunsChanged.accept(experiment.getId());
-                }
-            });
-            runHeader.getChildren().add(editRunBtn);
-        }
-
-        Button exportCsvBtn = new Button("CSV", UiHelper.icon(Feather.DOWNLOAD, 13));
-        exportCsvBtn.getStyleClass().add("ml-btn-secondary");
-        exportCsvBtn.setGraphicTextGap(5);
-        exportCsvBtn.setDisable(!"COMPLETED".equals(run.getStatus()));
-        exportCsvBtn.setOnAction(e -> handleExportCsv(experiment, run, allSamples, exportCsvBtn, version));
-        runHeader.getChildren().add(exportCsvBtn);
-
-        if (canManage) {
-            Button deleteRunBtn = new Button("", UiHelper.icon(Feather.TRASH_2, 14, "ml-icon-danger"));
-            deleteRunBtn.getStyleClass().add("ml-icon-btn");
-            deleteRunBtn.setTooltip(new Tooltip("Çalıştırmayı Sil"));
-            deleteRunBtn.setOnAction(e -> handleDeleteRun(experiment, run, deleteRunBtn, version));
-            runHeader.getChildren().add(deleteRunBtn);
-        }
-
-        getChildren().add(runHeader);
+                       List<RunMetric> metrics) {
+        clear();
 
         if (run.getNotes() != null && !run.getNotes().isBlank()) {
             Label notes = new Label(run.getNotes());
@@ -192,21 +118,48 @@ public class RunResultPane extends VBox {
         }
     }
 
-    private FlowPane buildMetricsRow(List<RunMetric> metrics) {
-        FlowPane pane = new FlowPane(12, 12);
+    private VBox buildMetricsRow(List<RunMetric> metrics) {
+        List<VBox> cards = new ArrayList<>();
         for (RunMetric m : metrics) {
             Label name = new Label(formatMetricName(m.getMetricCode()));
             name.getStyleClass().add("ml-text-muted");
+            name.setWrapText(true);
 
             Label value = new Label(String.format(Locale.US, "%.3f %s", m.getMetricValue(), m.getUnit()));
             value.getStyleClass().add("ml-metric-value");
 
             VBox card = new VBox(4, name, value);
             card.getStyleClass().add("ml-metric-card");
-            card.setMinWidth(155);
-            pane.getChildren().add(card);
+            card.setMinWidth(0);
+            card.setPrefWidth(0);
+            card.setMaxWidth(Double.MAX_VALUE);
+            HBox.setHgrow(card, Priority.ALWAYS);
+            cards.add(card);
         }
-        return pane;
+        VBox rows = new VBox(METRIC_GAP);
+        arrangeMetricRows(rows, cards, 1);
+        rows.widthProperty().addListener((obs, oldWidth, width) -> {
+            int columns = metricColumns(width.doubleValue(), cards.size());
+            if (columns != metricColumns(oldWidth.doubleValue(), cards.size())) {
+                arrangeMetricRows(rows, cards, columns);
+            }
+        });
+        return rows;
+    }
+
+    private static int metricColumns(double width, int count) {
+        int fitting = (int) ((width + METRIC_GAP) / (MIN_METRIC_WIDTH + METRIC_GAP));
+        return Math.min(count, Math.max(1, fitting));
+    }
+
+    private static void arrangeMetricRows(VBox target, List<VBox> cards, int columns) {
+        List<HBox> rows = new ArrayList<>();
+        for (int start = 0; start < cards.size(); start += columns) {
+            HBox row = new HBox(METRIC_GAP);
+            row.getChildren().addAll(cards.subList(start, Math.min(start + columns, cards.size())));
+            rows.add(row);
+        }
+        target.getChildren().setAll(rows);
     }
 
     private VBox buildChartCard(
@@ -310,68 +263,6 @@ public class RunResultPane extends VBox {
         axis.setLowerBound(center - half);
         axis.setUpperBound(center + half);
         axis.setTickUnit(Math.max(1e-6, (half * 2.0) / 6.0));
-    }
-
-    private void handleExportCsv(Experiment experiment, SimulationRun run, List<RunSample> samples,
-                                 Button button, long version) {
-        FileChooser chooser = new FileChooser();
-        chooser.setTitle("CSV Olarak Dışa Aktar");
-        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV Dosyaları", "*.csv"));
-        chooser.setInitialFileName("motuslab_run_" + run.getRunNumber() + ".csv");
-
-        File file = chooser.showSaveDialog(getScene() != null ? getScene().getWindow() : null);
-        if (file != null && version == renderVersion) {
-            exportCsv(file, experiment, run, samples, button, version);
-        }
-    }
-
-    private void exportCsv(File file, Experiment experiment, SimulationRun run, List<RunSample> samples,
-                           Button button, long version) {
-        button.setDisable(true);
-        UiTasks.run(() -> {
-            List<RunMetric> metrics = simulationRunService.getMetricsByRun(run.getId());
-            List<RunSample> exportSamples = samples.isEmpty()
-                    ? simulationRunService.getSamplesByRun(run.getId()) : samples;
-            csvExportService.exportRunToCsv(file.toPath(), experiment.getTitle(), run, metrics, exportSamples);
-            return file.getName();
-        }, name -> {
-            if (version == renderVersion) {
-                button.setDisable(false);
-                feedbackHandler.accept("CSV dışa aktarıldı: " + name, false);
-            }
-        }, error -> {
-            if (version == renderVersion) {
-                button.setDisable(false);
-                feedbackHandler.accept(UiTasks.errorMessage(error), true);
-            }
-        });
-    }
-
-    private void handleDeleteRun(Experiment experiment, SimulationRun run, Button button, long version) {
-        boolean confirmed = UiHelper.showConfirm(
-                "Çalıştırmayı Sil",
-                run.getDisplayName(),
-                "Bu çalıştırma ve sonuçları kalıcı olarak silinecek."
-        );
-        if (!confirmed || version != renderVersion) {
-            return;
-        }
-
-        button.setDisable(true);
-        UiTasks.run(() -> {
-            simulationRunService.deleteRun(run.getId());
-            return null;
-        }, ignored -> {
-            if (version == renderVersion) {
-                feedbackHandler.accept("Çalıştırma silindi.", false);
-            }
-            onRunsChanged.accept(experiment.getId());
-        }, error -> {
-            if (version == renderVersion) {
-                button.setDisable(false);
-                feedbackHandler.accept(UiTasks.errorMessage(error), true);
-            }
-        });
     }
 
     private static List<RunSample> downsample(List<RunSample> samples, int maxPoints) {

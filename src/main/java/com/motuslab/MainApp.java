@@ -111,6 +111,9 @@ public class MainApp extends Application {
     private Scene createScene(WindowTitleBar titleBar, Parent content, double width, double height) {
         BorderPane frame = new BorderPane();
         frame.getStyleClass().add("ml-window-frame");
+        if (content instanceof DashboardView) {
+            frame.getStyleClass().add("ml-workspace-frame");
+        }
         frame.setTop(titleBar);
         frame.setCenter(content);
 
