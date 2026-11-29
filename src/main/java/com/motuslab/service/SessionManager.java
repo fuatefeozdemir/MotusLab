@@ -5,7 +5,7 @@ import com.motuslab.model.User;
 
 public final class SessionManager {
 
-    private static User currentUser;
+    private static volatile User currentUser;
 
     private SessionManager() {
     }
@@ -19,10 +19,11 @@ public final class SessionManager {
     }
 
     public static User requireCurrentUser() {
-        if (currentUser == null) {
+        User user = currentUser;
+        if (user == null) {
             throw new AuthorizationException("Bu işlem için giriş yapmanız gerekiyor.");
         }
-        return currentUser;
+        return user;
     }
 
     public static boolean isLoggedIn() {

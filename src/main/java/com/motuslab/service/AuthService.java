@@ -7,6 +7,8 @@ import com.motuslab.exception.ValidationException;
 import com.motuslab.model.User;
 import org.mindrot.jbcrypt.BCrypt;
 
+import java.time.OffsetDateTime;
+
 public class AuthService {
 
     private static final int BCRYPT_ROUNDS = 12;
@@ -37,6 +39,7 @@ public class AuthService {
         }
 
         userDao.updateLastLogin(user.getId());
+        user.setLastLoginAt(OffsetDateTime.now());
         SessionManager.setCurrentUser(user);
         return user;
     }
@@ -46,6 +49,11 @@ public class AuthService {
         String cleanEmail = validateEmail(email);
         validatePassword(rawPassword);
 
+        String cleanFullName = (fullName == null || fullName.isBlank()) ? null : fullName.trim();
+        if (cleanFullName != null && cleanFullName.length() > 100) {
+            throw new ValidationException("Ad soyad en fazla 100 karakter olabilir.");
+        }
+
         if (userDao.existsByUsername(cleanUsername)) {
             throw new ValidationException("Bu kullanıcı adı zaten kullanılıyor.");
         }
@@ -53,16 +61,17 @@ public class AuthService {
             throw new ValidationException("Bu e-posta adresi zaten kayıtlı.");
         }
 
-        int researcherRoleId = userDao.findRoleIdByName("RESEARCHER")
-                .orElseThrow(() -> new NotFoundException("RESEARCHER rolü bulunamadı. Seed verilerini kontrol edin."));
+        String roleName = userDao.existsAnyAdmin() ? "RESEARCHER" : "ADMIN";
+        int roleId = userDao.findRoleIdByName(roleName)
+                .orElseThrow(() -> new NotFoundException(roleName + " rolü bulunamadı. Seed verilerini kontrol edin."));
 
         User user = new User();
-        user.setRoleId(researcherRoleId);
-        user.setRoleName("RESEARCHER");
+        user.setRoleId(roleId);
+        user.setRoleName(roleName);
         user.setUsername(cleanUsername);
         user.setEmail(cleanEmail);
         user.setPasswordHash(BCrypt.hashpw(rawPassword, BCrypt.gensalt(BCRYPT_ROUNDS)));
-        user.setFullName(fullName == null || fullName.isBlank() ? null : fullName.trim());
+        user.setFullName(cleanFullName);
         user.setActive(true);
 
         return userDao.create(user);
