@@ -246,8 +246,8 @@ public class DashboardView extends BorderPane {
 
         task.setOnSucceeded(e -> {
             SimulationRun run = task.getValue();
-            detailPane.setRunningState(false);
             if (selectedExperiment != null && selectedExperiment.getId() == targetExperimentId) {
+                detailPane.setRunningState(false);
                 detailPane.showFeedback("Simülasyon tamamlandı (" + run.getDisplayName() + ").", false);
                 loadRuns(targetExperimentId, run.getId());
             }
@@ -255,8 +255,8 @@ public class DashboardView extends BorderPane {
 
         task.setOnFailed(e -> {
             Throwable ex = task.getException();
-            detailPane.setRunningState(false);
             if (selectedExperiment != null && selectedExperiment.getId() == targetExperimentId) {
+                detailPane.setRunningState(false);
                 String msg = ex != null && ex.getMessage() != null ? ex.getMessage() : "Simülasyon çalıştırılamadı.";
                 detailPane.showFeedback(msg, true);
                 loadRuns(targetExperimentId, null);
