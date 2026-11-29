@@ -59,6 +59,12 @@ public class AuthView extends StackPane {
     private final TextField visiblePasswordField = new TextField();
     private final Button eyeButton = new Button();
 
+    private VBox identifierGroup;
+    private VBox usernameGroup;
+    private VBox emailGroup;
+    private VBox fullNameGroup;
+    private VBox passwordGroup;
+
     private final Label feedbackLabel = new Label();
     private final Button submitButton = new Button("Giriş Yap");
     private final Label footerPromptLabel = new Label("Hesabınız yok mu?");
@@ -146,6 +152,12 @@ public class AuthView extends StackPane {
         eyeButton.setFocusTraversable(false);
         eyeButton.setGraphic(UiHelper.icon(Feather.EYE, 15));
         eyeButton.setOnAction(e -> togglePasswordVisibility());
+
+        identifierGroup = labeledIconField("Kullanıcı Adı veya E-posta", Feather.MAIL, identifierField);
+        usernameGroup = labeledIconField("Kullanıcı Adı", Feather.AT_SIGN, usernameField);
+        emailGroup = labeledIconField("E-posta", Feather.MAIL, emailField);
+        fullNameGroup = labeledIconField("Ad Soyad", Feather.USER, fullNameField);
+        passwordGroup = labeledPasswordField();
     }
 
     private void togglePasswordVisibility() {
@@ -214,7 +226,6 @@ public class AuthView extends StackPane {
     }
 
     private void renderForm() {
-        formBox.getChildren().clear();
         passwordField.clear();
         if (showPassword) {
             togglePasswordVisibility();
@@ -226,22 +237,14 @@ public class AuthView extends StackPane {
             footerPromptLabel.setText("Zaten hesabınız var mı?");
             toggleModeLink.setText("Giriş yap");
 
-            formBox.getChildren().addAll(
-                    labeledIconField("Kullanıcı Adı", Feather.AT_SIGN, usernameField),
-                    labeledIconField("E-posta", Feather.MAIL, emailField),
-                    labeledIconField("Ad Soyad", Feather.USER, fullNameField),
-                    labeledPasswordField()
-            );
+            formBox.getChildren().setAll(usernameGroup, emailGroup, fullNameGroup, passwordGroup);
         } else {
             submitButton.setText("Giriş Yap");
             submitButton.setGraphic(UiHelper.icon(Feather.LOG_IN, 15, "ml-icon-light"));
             footerPromptLabel.setText("Hesabınız yok mu?");
             toggleModeLink.setText("Kayıt ol");
 
-            formBox.getChildren().addAll(
-                    labeledIconField("Kullanıcı Adı veya E-posta", Feather.MAIL, identifierField),
-                    labeledPasswordField()
-            );
+            formBox.getChildren().setAll(identifierGroup, passwordGroup);
         }
     }
 
