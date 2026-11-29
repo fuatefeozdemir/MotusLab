@@ -73,14 +73,18 @@ public class AdminService {
         userDao.updateRoleByName(targetUserId, cleanRole);
     }
 
-    public void updateOwnProfile(String fullName) {
+    public void updateOwnProfile(String fullName, String email) {
         User currentUser = SessionManager.requireCurrentUser();
-        String cleanName = (fullName == null || fullName.isBlank()) ? null : fullName.trim();
-        if (cleanName != null && cleanName.length() > 100) {
-            throw new ValidationException("Ad soyad en fazla 100 karakter olabilir.");
+        String cleanName = AuthService.validateFullName(fullName);
+        String cleanEmail = AuthService.validateEmail(email);
+        if (cleanEmail.equalsIgnoreCase(currentUser.getEmail())) {
+            cleanEmail = currentUser.getEmail();
+        } else if (userDao.existsByEmail(cleanEmail)) {
+            throw new ValidationException("Bu e-posta adresi zaten kayıtlı.");
         }
-        userDao.updateFullName(currentUser.getId(), cleanName);
+        userDao.updateProfile(currentUser.getId(), cleanName, cleanEmail);
         currentUser.setFullName(cleanName);
+        currentUser.setEmail(cleanEmail);
     }
 
     public void changeOwnPassword(String currentPassword, String newPassword, String confirmPassword) {

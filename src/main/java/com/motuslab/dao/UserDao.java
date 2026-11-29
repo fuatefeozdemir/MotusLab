@@ -2,6 +2,8 @@ package com.motuslab.dao;
 
 import com.motuslab.config.DatabaseConnection;
 import com.motuslab.exception.DataAccessException;
+import com.motuslab.exception.NotFoundException;
+import com.motuslab.exception.ValidationException;
 import com.motuslab.model.SimulationTypeStat;
 import com.motuslab.model.User;
 
@@ -181,17 +183,23 @@ public class UserDao {
         }
     }
 
-    public void updateFullName(int userId, String fullName) {
-        String sql = "UPDATE users SET full_name = ? WHERE id = ?";
+    public void updateProfile(int userId, String fullName, String email) {
+        String sql = "UPDATE users SET full_name = ?, email = ? WHERE id = ?";
 
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setString(1, fullName);
-            ps.setInt(2, userId);
-            ps.executeUpdate();
+            ps.setString(2, email);
+            ps.setInt(3, userId);
+            if (ps.executeUpdate() == 0) {
+                throw new NotFoundException("Kullanıcı bulunamadı.");
+            }
         } catch (SQLException e) {
-            throw new DataAccessException("Ad soyad güncellenirken hata oluştu.", e);
+            if ("23505".equals(e.getSQLState())) {
+                throw new ValidationException("Bu e-posta adresi zaten kayıtlı.");
+            }
+            throw new DataAccessException("Profil güncellenirken hata oluştu.", e);
         }
     }
 

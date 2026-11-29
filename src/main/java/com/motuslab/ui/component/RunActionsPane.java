@@ -4,6 +4,7 @@ import com.motuslab.model.Experiment;
 import com.motuslab.model.RunMetric;
 import com.motuslab.model.RunSample;
 import com.motuslab.model.SimulationRun;
+import com.motuslab.service.AppPreferences;
 import com.motuslab.service.CsvExportService;
 import com.motuslab.service.SimulationRunService;
 import com.motuslab.ui.UiHelper;
@@ -30,6 +31,7 @@ public final class RunActionsPane extends HBox {
     private record Selection(Experiment experiment, SimulationRun run) {}
 
     private final SimulationRunService runService;
+    private final AppPreferences preferences;
     private final CsvExportService csvService = new CsvExportService();
     private final BiConsumer<String, Boolean> feedbackHandler;
     private final IntConsumer onRunsChanged;
@@ -42,10 +44,12 @@ public final class RunActionsPane extends HBox {
     private boolean canManage;
     private boolean loading;
 
-    public RunActionsPane(SimulationRunService runService, BiConsumer<String, Boolean> feedbackHandler,
+    public RunActionsPane(SimulationRunService runService, AppPreferences preferences,
+                          BiConsumer<String, Boolean> feedbackHandler,
                           IntConsumer onRunsChanged) {
         super(6);
         this.runService = runService;
+        this.preferences = preferences;
         this.feedbackHandler = feedbackHandler;
         this.onRunsChanged = onRunsChanged;
         setAlignment(Pos.CENTER_LEFT);
@@ -105,6 +109,7 @@ public final class RunActionsPane extends HBox {
         chooser.setTitle("CSV Olarak Dışa Aktar");
         chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV Dosyaları", "*.csv"));
         chooser.setInitialFileName("motuslab_run_" + target.run().getRunNumber() + ".csv");
+        chooser.setInitialDirectory(preferences.csvFolder());
         File file = chooser.showSaveDialog(getScene() == null ? null : getScene().getWindow());
         if (file != null && selection == target && !csvButton.isDisabled()) {
             exportCsv(file, target, samples);
@@ -124,6 +129,7 @@ public final class RunActionsPane extends HBox {
         }, name -> {
             exporting.remove(runId);
             updateButtons();
+            preferences.saveCsvFolder(file.getAbsoluteFile().getParentFile());
             showFeedback(target, "CSV dışa aktarıldı: " + name, false);
         }, error -> {
             exporting.remove(runId);

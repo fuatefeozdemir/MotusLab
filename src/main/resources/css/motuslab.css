@@ -29,7 +29,7 @@
     /* Metin */
     -ml-text-primary:       #202D3E;
     -ml-text-secondary:     #706A75;
-    -ml-text-muted:         #99929A;
+    -ml-text-muted:         -ml-text-secondary;
     -ml-text-disabled:      #C0B9BC;
 
     /* Grafik Serileri (1 - 8) */
@@ -48,6 +48,18 @@
     -ml-success:            -ml-eucalyptus;
     -ml-warning:            -ml-amber;
     -ml-danger:             -ml-burgundy;
+    -ml-danger-fill:        -ml-burgundy;
+    -ml-focus:              -ml-magenta;
+    -ml-accent-ink:         -ml-magenta;
+    -ml-primary-fill:       -ml-burgundy;
+    -ml-primary-hover:      -ml-magenta;
+    -ml-plot:               #FCFBF9;
+    -ml-grid:               rgba(32, 45, 62, 0.08);
+    -ml-auth-start:         #FCF9F5;
+    -ml-auth-end:           #EDE3DA;
+    -ml-auth-grid:          rgba(32, 45, 62, 0.10);
+    -ml-selection:          rgba(125, 1, 64, 0.08);
+    -ml-activity-selected:  rgba(215, 16, 97, 0.10);
 
     -fx-font-family:        "Inter", "Segoe UI", system-ui, sans-serif;
     -fx-font-size:          13px;
@@ -55,7 +67,7 @@
     -fx-background-color:   -ml-bg;
 
     /* AtlantaFX Override */
-    -color-accent-fg:           -ml-magenta;
+    -color-accent-fg:           -ml-accent-ink;
     -color-accent-emphasis:     -ml-magenta;
     -color-accent-muted:        rgba(215, 16, 97, 0.30);
     -color-accent-subtle:       -ml-hover;
@@ -71,10 +83,49 @@
     -color-border-default:      -ml-border;
     -color-border-muted:        -ml-border-subtle;
 
-    -color-danger-fg:           -ml-burgundy;
-    -color-danger-emphasis:     -ml-burgundy;
+    -color-danger-fg:           -ml-danger;
+    -color-danger-emphasis:     -ml-danger-fill;
     -color-success-fg:          -ml-eucalyptus;
     -color-success-emphasis:    -ml-eucalyptus;
+}
+
+.root:ml-dark,
+.dialog-pane:ml-dark {
+    -ml-bg:                 #151B25;
+    -ml-bg-secondary:       #2B3749;
+    -ml-surface:            #1B2431;
+    -ml-surface-elevated:   -ml-navy;
+    -ml-surface-muted:      #293649;
+    -ml-border:             #48596E;
+    -ml-border-subtle:      #344357;
+    -ml-hover:              #2C3A4D;
+    -ml-text-primary:       #F2EBE6;
+    -ml-text-secondary:     #C3BBC5;
+    -ml-text-muted:         #A8A4B3;
+    -ml-text-disabled:      #647186;
+    -ml-focus:              #F073A7;
+    -ml-accent-ink:         -ml-focus;
+    -ml-primary-fill:       -ml-magenta;
+    -ml-primary-hover:      #B70D53;
+    -ml-success:            #A5CDB6;
+    -ml-warning:            #F4CB85;
+    -ml-danger:             #F18A91;
+    -ml-danger-fill:        -ml-burgundy;
+    -ml-plot:               #171F2B;
+    -ml-grid:               #2D3C50;
+    -ml-auth-start:         -ml-navy;
+    -ml-auth-end:           #111722;
+    -ml-auth-grid:          rgba(148, 185, 210, 0.16);
+    -ml-selection:          #34445C;
+    -ml-activity-selected:  #453047;
+    -ml-series-1:           #F073A7;
+    -ml-series-2:           #94B9D2;
+    -ml-series-3:           #A5CDB6;
+    -ml-series-4:           #F4CB85;
+    -ml-series-5:           #D8A4C8;
+    -ml-series-6:           #FFAE97;
+    -ml-series-7:           #CED8EB;
+    -ml-series-8:           #C9B6EA;
 }
 
 /* --- İkonlar --- */
@@ -108,8 +159,6 @@
 /* --- Kartlar --- */
 .ml-card,
 .ml-metric-card,
-.ml-kpi-card,
-.ml-kpi-card-primary,
 .ml-chart-card,
 .ml-editorial-list {
     -fx-background-color:   -ml-surface;
@@ -121,44 +170,35 @@
 
 .ml-card              { -fx-padding: 16; }
 .ml-metric-card       { -fx-padding: 14 18 14 18; }
-.ml-kpi-card          { -fx-padding: 16 20 16 20; }
-.ml-kpi-card-primary  { -fx-padding: 20 24 20 24; }
 .ml-chart-card        { -fx-padding: 16 18 14 18; }
 
 .ml-auth-card {
-    -fx-background-color:   rgba(255, 255, 255, 0.92);
+    -fx-background-color:   -ml-surface-elevated;
     -fx-border-color:       -ml-border;
     -fx-border-width:       1;
-    -fx-border-radius:      14;
-    -fx-background-radius:  14;
+    -fx-border-radius:      10;
+    -fx-background-radius:  10;
     -fx-padding:            32;
-    -fx-effect:             dropshadow(gaussian, rgba(32, 45, 62, 0.10), 24, 0, 0, 8);
+    -fx-effect:             dropshadow(gaussian, rgba(32, 45, 62, 0.10), 18, 0, 0, 5);
 }
 
 /* --- Tipografi --- */
 .ml-brand-title,
 .ml-page-title,
-.ml-section-title,
-.ml-editorial-title {
+.ml-section-title {
     -fx-font-weight:        bold;
-    -fx-text-fill:          -ml-navy;
+    -fx-text-fill:          -ml-text-primary;
 }
 
 .ml-brand-title     { -fx-font-size: 20px; }
 .ml-page-title      { -fx-font-size: 22px; }
 .ml-section-title   { -fx-font-size: 14px; }
-.ml-editorial-title { -fx-font-size: 28px; }
-
-.ml-kpi-number,
-.ml-kpi-number-lg,
 .ml-metric-value {
     -fx-font-family:        "JetBrains Mono", monospace;
     -fx-font-weight:        bold;
-    -fx-text-fill:          -ml-navy;
+    -fx-text-fill:          -ml-text-primary;
 }
 
-.ml-kpi-number    { -fx-font-size: 26px; }
-.ml-kpi-number-lg { -fx-font-size: 36px; }
 .ml-metric-value  { -fx-font-size: 18px; }
 
 .ml-mono {
@@ -180,7 +220,6 @@
     -fx-font-size:          12px;
 }
 
-.ml-editorial-kicker,
 .ml-inspector-kicker,
 .ml-card-meta-label {
     -fx-font-family:        "JetBrains Mono", monospace;
@@ -188,7 +227,6 @@
     -fx-text-fill:          -ml-text-muted;
 }
 
-.ml-editorial-kicker { -fx-font-size: 11px; }
 .ml-inspector-kicker  { -fx-font-size: 10.5px; -fx-padding: 0 0 6 2; }
 .ml-card-meta-label   { -fx-font-size: 10px; }
 
@@ -202,7 +240,7 @@
 }
 
 .ml-badge         { -fx-background-color: -ml-surface-muted;           -fx-text-fill: -ml-text-secondary; }
-.ml-badge-warning { -fx-background-color: rgba(215, 169, 79, 0.20);    -fx-text-fill: -ml-navy; }
+.ml-badge-warning { -fx-background-color: rgba(215, 169, 79, 0.20);    -fx-text-fill: -ml-text-primary; }
 
 /* --- Geri Bildirim --- */
 .ml-feedback-error   { -fx-text-fill: -ml-danger;  -fx-font-weight: bold; }
@@ -210,7 +248,7 @@
 
 /* --- Butonlar --- */
 .ml-btn-primary {
-    -fx-background-color:   -ml-burgundy;
+    -fx-background-color:   -ml-primary-fill;
     -fx-text-fill:          #FFFFFF;
     -fx-background-radius:  8;
     -fx-padding:            8 16 8 16;
@@ -218,7 +256,7 @@
     -fx-cursor:             hand;
 }
 
-.ml-btn-primary:hover    { -fx-background-color: -ml-magenta; }
+.ml-btn-primary:hover    { -fx-background-color: -ml-primary-hover; }
 .ml-btn-primary:disabled { -fx-background-color: -ml-text-disabled; }
 
 .ml-btn-secondary {
@@ -249,7 +287,7 @@
 }
 
 .ml-btn-danger:hover {
-    -fx-background-color:   -ml-danger;
+    -fx-background-color:   -ml-danger-fill;
     -fx-text-fill:          #FFFFFF;
 }
 
@@ -266,6 +304,12 @@
     -fx-background-color:   -ml-hover;
 }
 
+.ml-eye-btn:focused {
+    -fx-background-color:   -ml-hover;
+    -fx-border-color:       -ml-dusty-rose;
+    -fx-border-radius:      6;
+}
+
 /* --- Form Kontrolleri & Slider --- */
 .text-field, .password-field, .combo-box, .text-area {
     -fx-background-color:   -ml-surface;
@@ -275,7 +319,7 @@
 }
 
 .text-field:focused, .password-field:focused, .combo-box:focused, .text-area:focused {
-    -fx-border-color:       -ml-magenta;
+    -fx-border-color:       -ml-focus;
 }
 
 .slider .track {
@@ -285,7 +329,7 @@
 }
 
 .slider .thumb {
-    -fx-background-color:   -ml-burgundy;
+    -fx-background-color:   -ml-accent-ink;
     -fx-background-radius:  10;
     -fx-pref-width:         14;
     -fx-pref-height:        14;
@@ -314,7 +358,7 @@
 /* noinspection CssInvalidPseudoSelector */
 .list-cell:filled:selected,
 .list-cell:filled:selected:hover {
-    -fx-background-color:   rgba(125, 1, 64, 0.08);
+    -fx-background-color:   -ml-selection;
     -fx-text-fill:          -ml-text-primary;
 }
 
@@ -334,12 +378,12 @@
 }
 
 .chart-plot-background {
-    -fx-background-color:   #FCFBF9;
+    -fx-background-color:   -ml-plot;
 }
 
 .chart-vertical-grid-lines,
 .chart-horizontal-grid-lines {
-    -fx-stroke:             rgba(32, 45, 62, 0.08);
+    -fx-stroke:             -ml-grid;
 }
 
 .default-color0.chart-series-line { -fx-stroke: -ml-series-1; -fx-stroke-width: 2.2px; }
@@ -353,11 +397,11 @@
 
 /* --- Auth Ekranı --- */
 .ml-auth-root {
-    -fx-background-color:   linear-gradient(to bottom right, #FCF9F5, #F6F0E9 55%, #EDE3DA);
+    -fx-background-color:   linear-gradient(to bottom right, -ml-auth-start, -ml-bg 55%, -ml-auth-end);
 }
 
 .ml-auth-grid-line {
-    -fx-background-color:   rgba(32, 45, 62, 0.10);
+    -fx-background-color:   -ml-auth-grid;
 }
 
 .ml-input-group {
@@ -371,7 +415,11 @@
 }
 
 .ml-input-group-focused {
-    -fx-border-color:       -ml-magenta;
+    -fx-border-color:       -ml-focus;
+}
+
+.ml-auth-progress {
+    -fx-progress-color:     white;
 }
 
 .ml-input-bare,
@@ -401,7 +449,7 @@
 .ml-titlebar-title {
     -fx-font-size:          12px;
     -fx-font-weight:        bold;
-    -fx-text-fill:          -ml-navy;
+    -fx-text-fill:          -ml-text-primary;
 }
 
 .ml-win-btn {
@@ -413,7 +461,10 @@
 }
 
 .ml-win-btn:hover                { -fx-background-color: -ml-hover; }
-.ml-win-btn-close:hover          { -fx-background-color: -ml-danger; }
+.ml-settings-btn:focused,
+.ml-account-menu:focused,
+.ml-account-menu:showing         { -fx-background-color: -ml-hover; }
+.ml-win-btn-close:hover          { -fx-background-color: -ml-danger-fill; }
 .ml-win-btn-close:hover .ml-icon { -fx-icon-color: #FFFFFF; }
 
 .ml-command-trigger {
@@ -480,7 +531,7 @@
 .ml-unsaved-indicator {
     -fx-font-size:          11.5px;
     -fx-font-weight:        bold;
-    -fx-text-fill:          -ml-magenta;
+    -fx-text-fill:          -ml-accent-ink;
 }
 
 .ml-status-dot {
@@ -505,13 +556,22 @@
 
 .ml-editorial-row {
     -fx-padding:            14 18 14 18;
+    -fx-background-color:   transparent;
+    -fx-background-radius:  6;
     -fx-border-color:       transparent transparent -ml-border-subtle transparent;
-    -fx-border-width:       0 0 1 0;
+    -fx-border-width:       1;
+    -fx-alignment:          center-left;
     -fx-cursor:             hand;
 }
 
 .ml-editorial-row:hover {
     -fx-background-color:   -ml-bg;
+}
+
+.ml-editorial-row:focused {
+    -fx-background-color:   -ml-hover;
+    -fx-border-color:       -ml-dusty-rose;
+    -fx-border-radius:      6;
 }
 
 .ml-series-dot-a,
@@ -530,7 +590,7 @@
     -fx-font-family:        "JetBrains Mono", monospace;
     -fx-font-size:          12px;
     -fx-font-weight:        bold;
-    -fx-text-fill:          -ml-navy;
+    -fx-text-fill:          -ml-text-primary;
     -fx-background-color:   -ml-bg;
     -fx-background-radius:  6;
     -fx-padding:            2 7 2 7;
@@ -598,7 +658,7 @@
 }
 
 .ml-workbench-tabs .tab:selected .tab-label {
-    -fx-text-fill:          -ml-navy;
+    -fx-text-fill:          -ml-text-primary;
     -fx-font-weight:        bold;
 }
 
@@ -660,14 +720,14 @@
 
 /* noinspection CssInvalidPseudoSelector */
 .ml-explorer-tree .tree-cell:filled:selected {
-    -fx-background-color:   rgba(215, 16, 97, 0.08);
-    -fx-text-fill:          -ml-navy;
+    -fx-background-color:   -ml-selection;
+    -fx-text-fill:          -ml-text-primary;
 }
 
 .ml-tree-category {
     -fx-font-size:          12px;
     -fx-font-weight:        bold;
-    -fx-text-fill:          -ml-navy;
+    -fx-text-fill:          -ml-text-primary;
 }
 
 .ml-tree-exp-title {
@@ -691,12 +751,12 @@
 }
 
 .ml-drawer-tabs .tab:selected {
-    -fx-border-color:       transparent transparent -ml-magenta transparent;
+    -fx-border-color:       transparent transparent -ml-focus transparent;
     -fx-border-width:       0 0 2 0;
 }
 
 .ml-drawer-tabs .tab:selected .tab-label {
-    -fx-text-fill:          -ml-navy;
+    -fx-text-fill:          -ml-text-primary;
     -fx-font-weight:        bold;
 }
 
@@ -717,7 +777,7 @@
 }
 
 .ml-playback-stage {
-    -fx-background-color:   #FCFBF9;
+    -fx-background-color:   -ml-plot;
     -fx-border-color:       -ml-border;
     -fx-border-width:       1;
     -fx-border-radius:      10;
@@ -752,12 +812,12 @@
 }
 
 .ml-mode-btn:hover {
-    -fx-text-fill:          -ml-navy;
+    -fx-text-fill:          -ml-text-primary;
 }
 
 .ml-mode-btn:selected {
     -fx-background-color:   -ml-surface;
-    -fx-text-fill:          -ml-navy;
+    -fx-text-fill:          -ml-text-primary;
     -fx-font-weight:        bold;
     -fx-effect:             dropshadow(gaussian, rgba(32, 45, 62, 0.08), 4, 0, 0, 1);
 }
@@ -797,7 +857,7 @@
 }
 
 .ml-tool-strip-btn-active {
-    -fx-background-color:   rgba(215, 16, 97, 0.10);
+    -fx-background-color:   -ml-activity-selected;
 }
 
 .ml-mode-btn:focused,

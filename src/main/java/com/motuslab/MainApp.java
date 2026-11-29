@@ -1,7 +1,7 @@
 package com.motuslab;
 
-import atlantafx.base.theme.PrimerLight;
 import com.motuslab.model.User;
+import com.motuslab.service.AppPreferences;
 import com.motuslab.service.AuthService;
 import com.motuslab.service.ExperimentMemberService;
 import com.motuslab.service.ExperimentService;
@@ -9,6 +9,7 @@ import com.motuslab.service.SimulationRunService;
 import com.motuslab.ui.view.AuthView;
 import com.motuslab.ui.view.DashboardView;
 import com.motuslab.ui.component.WindowTitleBar;
+import com.motuslab.ui.UiTheme;
 import javafx.application.Application;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
@@ -19,11 +20,8 @@ import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 
 import java.io.InputStream;
-import java.util.Objects;
-
 public class MainApp extends Application {
 
-    private static final String APP_STYLESHEET = "/css/motuslab.css";
     private static final String APP_ICON = "/images/logo-icon.png";
     private static final String[] APP_FONTS = {
             "/fonts/Inter-Regular.ttf",
@@ -37,12 +35,13 @@ public class MainApp extends Application {
     private final ExperimentService experimentService = new ExperimentService();
     private final SimulationRunService simulationRunService = new SimulationRunService();
     private final ExperimentMemberService memberService = new ExperimentMemberService();
+    private final AppPreferences preferences = new AppPreferences();
     private Stage primaryStage;
 
     @Override
     public void start(Stage stage) {
         this.primaryStage = stage;
-        Application.setUserAgentStylesheet(new PrimerLight().getUserAgentStylesheet());
+        UiTheme.apply(preferences.theme());
 
         primaryStage.initStyle(StageStyle.UNDECORATED);
         primaryStage.setTitle("MotusLab");
@@ -90,6 +89,7 @@ public class MainApp extends Application {
                 experimentService,
                 simulationRunService,
                 memberService,
+                preferences,
                 () -> {
                     authService.logout();
                     showAuthView();
@@ -103,6 +103,8 @@ public class MainApp extends Application {
                 "MotusLab",
                 user,
                 dashboardView::openProfileDialog,
+                dashboardView::openAdminDialog,
+                dashboardView::confirmLogout,
                 dashboardView::openSettingsDialog,
                 dashboardView::openCommandPalette
         );
@@ -118,13 +120,8 @@ public class MainApp extends Application {
         frame.setTop(titleBar);
         frame.setCenter(content);
 
-        Scene scene = new Scene(frame, width, height);
-        String css = Objects.requireNonNull(
-                getClass().getResource(APP_STYLESHEET),
-                "Stylesheet bulunamadı: " + APP_STYLESHEET
-        ).toExternalForm();
-        scene.getStylesheets().add(css);
-        return scene;
+        UiTheme.style(frame);
+        return new Scene(frame, width, height);
     }
 
     public static void main(String[] args) {

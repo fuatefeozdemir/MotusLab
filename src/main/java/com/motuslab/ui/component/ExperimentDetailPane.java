@@ -95,7 +95,8 @@ public class ExperimentDetailPane extends BorderPane {
     private SplitPane splitPane;
     private VBox inspectorPane;
     private boolean inspectorVisible = true;
-    private double lastInspectorDivider = 0.74;
+    private static final double DEFAULT_INSPECTOR_DIVIDER = 0.74;
+    private double lastInspectorDivider = DEFAULT_INSPECTOR_DIVIDER;
 
     private Button runSimButton;
     private Button saveBtn;
@@ -409,6 +410,13 @@ public class ExperimentDetailPane extends BorderPane {
     public void setInspectorVisible(boolean visible) {
         if (inspectorVisible != visible) {
             toggleInspector();
+        }
+    }
+
+    public void resetInspectorDivider() {
+        lastInspectorDivider = DEFAULT_INSPECTOR_DIVIDER;
+        if (splitPane != null && inspectorVisible) {
+            splitPane.setDividerPositions(lastInspectorDivider);
         }
     }
 

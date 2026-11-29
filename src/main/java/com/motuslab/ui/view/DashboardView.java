@@ -1,6 +1,8 @@
 package com.motuslab.ui.view;
 
+import com.motuslab.exception.AuthorizationException;
 import com.motuslab.exception.MotusLabException;
+import com.motuslab.exception.NotFoundException;
 import com.motuslab.model.Experiment;
 import com.motuslab.model.ExperimentParameter;
 import com.motuslab.model.RunMetric;
@@ -10,6 +12,8 @@ import com.motuslab.model.RunStatusHistory;
 import com.motuslab.model.SimulationRun;
 import com.motuslab.model.User;
 import com.motuslab.service.AdminService;
+import com.motuslab.service.AppPreferences;
+import com.motuslab.service.AppPreferences.RecentWorkspace;
 import com.motuslab.service.ExperimentMemberService;
 import com.motuslab.service.ExperimentService;
 import com.motuslab.service.SimulationRunService;
@@ -28,7 +32,9 @@ import com.motuslab.ui.component.RunResultPane;
 import com.motuslab.ui.component.StatusBar;
 import com.motuslab.ui.dialog.EditExperimentDialog;
 import com.motuslab.ui.dialog.NewExperimentDialog;
-import com.motuslab.ui.dialog.ProfileAdminDialog;
+import com.motuslab.ui.dialog.AdminDialog;
+import com.motuslab.ui.dialog.ProfileDialog;
+import com.motuslab.ui.dialog.SettingsDialog;
 import com.motuslab.ui.dialog.ShareExperimentDialog;
 import javafx.collections.ListChangeListener;
 import javafx.concurrent.Task;
@@ -36,7 +42,6 @@ import javafx.event.EventHandler;
 import javafx.geometry.Insets;
 import javafx.geometry.Orientation;
 import javafx.scene.Node;
-import javafx.scene.control.Alert;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
@@ -57,11 +62,15 @@ import java.util.concurrent.Callable;
 
 public class DashboardView extends BorderPane {
 
+    private static final double DEFAULT_EXPLORER_DIVIDER = 0.20;
+    private static final double DEFAULT_DRAWER_DIVIDER = 0.72;
+
     private final User currentUser;
     private final ExperimentService experimentService;
     private final SimulationRunService simulationRunService;
     private final ExperimentMemberService memberService;
     private final AdminService adminService = new AdminService();
+    private final AppPreferences preferences;
     private final Runnable onLogout;
 
     private final ActivityBar activityBar;
@@ -82,13 +91,15 @@ public class DashboardView extends BorderPane {
     private RunSelection displayedDrawerRun;
 
     private boolean explorerVisible = true;
-    private double lastExplorerDivider = 0.20;
+    private double lastExplorerDivider = DEFAULT_EXPLORER_DIVIDER;
     private boolean inspectorVisible = true;
     private boolean drawerVisible = false;
-    private double lastDrawerDivider = 0.72;
+    private double lastDrawerDivider = DEFAULT_DRAWER_DIVIDER;
     private PanelLayout focusLayout;
 
     private List<Experiment> cachedExperiments = List.of();
+    private RecentWorkspace recentWorkspace;
+    private boolean resumeOnFirstCatalog;
     private final Map<Integer, Map<Integer, String>> parameterDrafts = new HashMap<>();
     private Task<?> experimentsLoad;
     private final Set<Integer> parameterWrites = new HashSet<>();
@@ -151,12 +162,16 @@ public class DashboardView extends BorderPane {
             ExperimentService experimentService,
             SimulationRunService simulationRunService,
             ExperimentMemberService memberService,
+            AppPreferences preferences,
             Runnable onLogout
     ) {
         this.currentUser = currentUser;
         this.experimentService = experimentService;
         this.simulationRunService = simulationRunService;
         this.memberService = memberService;
+        this.preferences = preferences;
+        recentWorkspace = preferences.recentWorkspace(currentUser.getId()).orElse(null);
+        resumeOnFirstCatalog = preferences.resumeOnStartup();
         this.onLogout = onLogout;
 
         getStyleClass().add("ml-workbench-root");
@@ -177,7 +192,6 @@ public class DashboardView extends BorderPane {
         ));
 
         this.overviewView = new OverviewView(
-                currentUser,
                 this::handleNewExperiment,
                 experiment -> openExperimentWorkspace(experiment, true),
                 this::openExperimentWorkspace
@@ -262,16 +276,37 @@ public class DashboardView extends BorderPane {
     }
 
     public void openProfileDialog() {
-        ProfileAdminDialog.show(currentUser, adminService, onLogout);
+        ProfileDialog.show(getScene().getWindow(), currentUser, adminService);
+    }
+
+    public void openAdminDialog() {
+        AdminDialog.show(getScene().getWindow(), currentUser, adminService);
+    }
+
+    public void confirmLogout() {
+        if (onLogout != null && UiHelper.showConfirm(
+                "Oturumu Kapat", "Oturumunuzu kapatmak istiyor musunuz?",
+                "Kaydedilmemiş parametre değişiklikleri varsa kaybolacaktır.")) {
+            onLogout.run();
+        }
     }
 
     public void openSettingsDialog() {
-        Alert info = new Alert(Alert.AlertType.INFORMATION);
-        info.setTitle("Ayarlar");
-        info.setHeaderText("Uygulama Ayarları");
-        info.setContentText("Tema (Açık / Koyu mod) ve çalışma alanı tercihleri sonraki sürümde eklenecektir.");
-        UiHelper.styleDialog(info);
-        info.showAndWait();
+        SettingsDialog.show(getScene().getWindow(), preferences, this::resetPanelLayout,
+                () -> openWorkspaces.values().forEach(ExperimentWorkspace::applyPlaybackDefaults));
+    }
+
+    private void resetPanelLayout() {
+        exitFocusMode();
+        setDrawerVisible(false);
+        lastDrawerDivider = DEFAULT_DRAWER_DIVIDER;
+        setExplorerVisible(true);
+        lastExplorerDivider = DEFAULT_EXPLORER_DIVIDER;
+        mainSplitPane.setDividerPositions(lastExplorerDivider);
+        setInspectorVisible(true);
+        applyCss();
+        layout();
+        openWorkspaces.values().forEach(workspace -> workspace.detailPane.resetInspectorDivider());
     }
 
     private void syncEmptyState() {
@@ -410,16 +445,20 @@ public class DashboardView extends BorderPane {
     }
 
     private void openExperimentWorkspace(Experiment experiment, boolean openComparison) {
+        openExperimentWorkspace(experiment, openComparison ? Mode.COMPARISON : null, null);
+    }
+
+    private void openExperimentWorkspace(Experiment experiment, Mode mode, RecentWorkspace restore) {
         if (experiment == null) {
             return;
         }
         ExperimentWorkspace workspace = openWorkspaces.get(experiment.getId());
         if (workspace == null) {
-            workspace = new ExperimentWorkspace(experiment, openComparison ? Mode.COMPARISON : Mode.CHARTS);
+            workspace = new ExperimentWorkspace(experiment, mode == null ? Mode.CHARTS : mode, restore);
             openWorkspaces.put(experiment.getId(), workspace);
             workspaceTabs.getTabs().add(workspace.tab);
-        } else if (openComparison) {
-            workspace.showMode(Mode.COMPARISON);
+        } else if (mode != null) {
+            workspace.showMode(mode);
         }
         workspaceTabs.getSelectionModel().select(workspace.tab);
         workspace.ensureLoaded();
@@ -457,6 +496,50 @@ public class DashboardView extends BorderPane {
         activeWorkspace.activate();
     }
 
+    private Experiment findRecentExperiment() {
+        if (recentWorkspace == null) {
+            return null;
+        }
+        return cachedExperiments.stream()
+                .filter(experiment -> experiment.getId() == recentWorkspace.experimentId())
+                .findFirst().orElse(null);
+    }
+
+    private void updateRecentOverview() {
+        Experiment experiment = findRecentExperiment();
+        if (experiment == null) {
+            overviewView.setRecentWorkspace(null, "", null);
+            return;
+        }
+        String mode = switch (recentMode()) {
+            case CHARTS -> "Grafikler";
+            case PLAYBACK -> "Canlı Sahne";
+            case COMPARISON -> "Karşılaştır";
+        };
+        overviewView.setRecentWorkspace(experiment, mode, this::resumeRecentWorkspace);
+    }
+
+    private Mode recentMode() {
+        try {
+            return Mode.valueOf(recentWorkspace.mode());
+        } catch (IllegalArgumentException ignored) {
+            return Mode.CHARTS;
+        }
+    }
+
+    private void resumeRecentWorkspace() {
+        Experiment experiment = findRecentExperiment();
+        if (experiment != null) {
+            openExperimentWorkspace(experiment, recentMode(), recentWorkspace);
+        }
+    }
+
+    private void clearRecentWorkspace() {
+        recentWorkspace = null;
+        preferences.clearRecentWorkspace(currentUser.getId());
+        updateRecentOverview();
+    }
+
     private ExperimentDetails loadExperimentDetails(Experiment experiment) {
         String permission;
         try {
@@ -475,6 +558,17 @@ public class DashboardView extends BorderPane {
             cachedExperiments = experiments;
             explorerPane.setExperiments(experiments);
             overviewView.setExperiments(experiments);
+            if (recentWorkspace != null && findRecentExperiment() == null) {
+                clearRecentWorkspace();
+            } else {
+                updateRecentOverview();
+            }
+            if (resumeOnFirstCatalog) {
+                resumeOnFirstCatalog = false;
+                if (activeWorkspace == null) {
+                    resumeRecentWorkspace();
+                }
+            }
             for (Experiment updated : experiments) {
                 ExperimentWorkspace workspace = openWorkspaces.get(updated.getId());
                 if (workspace != null) {
@@ -488,6 +582,9 @@ public class DashboardView extends BorderPane {
                 statusBar.setContext("Hazır", experiments.size() + " deney");
             }
         }, error -> {
+            if (cachedExperiments.isEmpty()) {
+                overviewView.showCatalogMessage("Deneyler yüklenemedi.");
+            }
             if (activeWorkspace == null) {
                 statusBar.setContext("Hazır", "Deneyler yüklenemedi");
             }
@@ -656,16 +753,23 @@ public class DashboardView extends BorderPane {
         private boolean detailsReady;
         private boolean comparisonReady;
         private boolean runsRefreshPending;
+        private boolean restoringRecent;
         private long workspaceVersion;
         private long runSelectionVersion;
         private Task<?> workspaceLoad;
         private Task<?> runsLoad;
 
-        private ExperimentWorkspace(Experiment experiment, Mode preferredMode) {
+        private ExperimentWorkspace(Experiment experiment, Mode preferredMode, RecentWorkspace restore) {
             this.experiment = experiment;
             this.preferredMode = preferredMode;
+            if (restore != null) {
+                preferredRunId = restore.runId();
+                restoringRecent = true;
+            }
+            applyPlaybackDefaults();
             runResultPane = new RunResultPane();
-            runActions = new RunActionsPane(simulationRunService, this::showFeedback, DashboardView.this::handleRunsChanged);
+            runActions = new RunActionsPane(simulationRunService, preferences, this::showFeedback,
+                    DashboardView.this::handleRunsChanged);
             ExperimentDetailPane.Actions actions = new ExperimentDetailPane.Actions(
                     this::handleRunSimulation,
                     this::handleSaveParameters,
@@ -697,6 +801,34 @@ public class DashboardView extends BorderPane {
             }
             updateVisibleRunPanels();
             updateRunStatus();
+            rememberWorkspace();
+        }
+
+        private void applyPlaybackDefaults() {
+            playbackPane.setDefaults(preferences.playbackSpeed(), preferences.equalAxes());
+        }
+
+        private void rememberWorkspace() {
+            if (activeWorkspace != this || !workspaceLoaded) {
+                return;
+            }
+            RecentWorkspace next = new RecentWorkspace(experiment.getId(), preferredRunId, preferredMode.name());
+            if (!next.equals(recentWorkspace)) {
+                recentWorkspace = next;
+                preferences.saveRecentWorkspace(currentUser.getId(), next);
+                updateRecentOverview();
+            }
+        }
+
+        private boolean discardUnavailableResume(Throwable error) {
+            if (!restoringRecent || !(error instanceof AuthorizationException || error instanceof NotFoundException)) {
+                return false;
+            }
+            if (recentWorkspace != null && recentWorkspace.experimentId() == experiment.getId()) {
+                clearRecentWorkspace();
+            }
+            workspaceTabs.getTabs().remove(tab);
+            return true;
         }
 
         private void ensureLoaded() {
@@ -746,6 +878,7 @@ public class DashboardView extends BorderPane {
         private void handleModeChanged() {
             preferredMode = detailPane.getMode();
             updateVisibleRunPanels();
+            rememberWorkspace();
         }
 
         private void showFeedback(String message, boolean isError) {
@@ -783,9 +916,12 @@ public class DashboardView extends BorderPane {
             selectedRun = run == null ? null : new RunSelection(experiment, run);
             if (run != null) {
                 preferredRunId = run.getId();
+            } else if (workspaceLoaded) {
+                preferredRunId = null;
             }
             updateVisibleRunPanels();
             updateRunStatus();
+            rememberWorkspace();
         }
 
         private void updateVisibleRunPanels() {
@@ -953,6 +1089,9 @@ public class DashboardView extends BorderPane {
                 loadRuns(preferredRunId, true);
             }, error -> {
                 if (isCurrentVersion(version)) {
+                    if (discardUnavailableResume(error)) {
+                        return;
+                    }
                     workspaceLoading = false;
                     detailPane.showWorkspaceMessage("Deney yüklenemedi: " + UiTasks.errorMessage(error));
                     updateRunStatus();
@@ -978,6 +1117,7 @@ public class DashboardView extends BorderPane {
                 }
                 workspaceLoading = false;
                 workspaceLoaded = true;
+                restoringRecent = false;
                 Integer target = selection == runSelectionVersion ? selectRunId : null;
                 if (target == null && selectedRun != null) {
                     target = selectedRun.run.getId();
@@ -985,6 +1125,9 @@ public class DashboardView extends BorderPane {
                 detailPane.setRuns(runs, target);
             }, error -> {
                 if (isCurrentVersion(version)) {
+                    if (discardUnavailableResume(error)) {
+                        return;
+                    }
                     if (runsRefreshPending) {
                         loadRuns(selection == runSelectionVersion ? selectRunId : null, initialLoad);
                         return;

@@ -1,5 +1,8 @@
 package com.motuslab.ui.component;
 
+import com.motuslab.service.AppPreferences.PlaybackSpeed;
+import com.motuslab.ui.UiTheme;
+
 import com.motuslab.model.Experiment;
 import com.motuslab.model.RunSample;
 import com.motuslab.model.SimulationRun;
@@ -23,7 +26,6 @@ import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
-import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import org.kordamp.ikonli.feather.Feather;
 
@@ -36,9 +38,6 @@ public class PlaybackPane extends BorderPane {
     private static final double PAD_RIGHT = 32;
     private static final double PAD_TOP = 28;
     private static final double PAD_BOTTOM = 42;
-    private static final Color TRAVELLED_PATH_COLOR = Color.web("#D71061");
-    private static final Color VELOCITY_COLOR = Color.web("#547D9C");
-    private static final Color BODY_COLOR = Color.web("#7D0140");
     private static final String NO_RUN_MESSAGE = "Oynatmak için tamamlanmış bir çalıştırma seçin.";
 
     private final Canvas backgroundCanvas = new Canvas();
@@ -65,6 +64,8 @@ public class PlaybackPane extends BorderPane {
     private final ComboBox<String> speedBox = new ComboBox<>(
             FXCollections.observableArrayList("0.25x", "0.5x", "1x", "2x")
     );
+    private PlaybackSpeed defaultSpeed = PlaybackSpeed.NORMAL;
+    private boolean defaultEqualAxes;
 
     private List<RunSample> samples = List.of();
     private boolean is2D = false;
@@ -73,6 +74,7 @@ public class PlaybackPane extends BorderPane {
     private double[] screenX = new double[0];
     private double[] screenY = new double[0];
     private int drawnPathIndex;
+    private UiTheme.CanvasColors colors;
     private String emptyMessage = NO_RUN_MESSAGE;
 
     private int currentIndex = 0;
@@ -164,7 +166,7 @@ public class PlaybackPane extends BorderPane {
         timeLabel.getStyleClass().addAll("ml-mono", "ml-text-secondary");
         timeLabel.setMinWidth(Region.USE_PREF_SIZE);
 
-        speedBox.getSelectionModel().select("1x");
+        speedBox.getSelectionModel().select(PlaybackSpeed.NORMAL.toString());
         speedBox.setPrefWidth(82);
 
         equalScaleBtn.getStyleClass().add("ml-mode-btn");
@@ -186,6 +188,21 @@ public class PlaybackPane extends BorderPane {
         VBox bottomWrap = new VBox(controls);
         bottomWrap.setPadding(new Insets(12, 0, 0, 0));
         setBottom(bottomWrap);
+        UiTheme.observe(this, () -> {
+            colors = UiTheme.canvasColors();
+            redrawLayers();
+        });
+    }
+
+    public void setDefaults(PlaybackSpeed speed, boolean equalAxes) {
+        if (defaultSpeed.toString().equals(speedBox.getValue())) {
+            speedBox.setValue(speed.toString());
+        }
+        if (equalScaleBtn.isSelected() == defaultEqualAxes) {
+            equalScaleBtn.setSelected(equalAxes);
+        }
+        defaultSpeed = speed;
+        defaultEqualAxes = equalAxes;
     }
 
     private void configureStepButton(Button button, String label, int offset) {
@@ -378,11 +395,11 @@ public class PlaybackPane extends BorderPane {
         }
 
         GraphicsContext gc = backgroundCanvas.getGraphicsContext2D();
-        gc.setFill(Color.web("#FCFBF9"));
+        gc.setFill(colors.background());
         gc.fillRect(0, 0, width, height);
 
         if (samples.isEmpty()) {
-            gc.setFill(Color.web("#99929A"));
+            gc.setFill(colors.text());
             gc.setFont(Font.font("Inter", 13));
             gc.fillText(emptyMessage, 24, 36);
         } else {
@@ -408,7 +425,7 @@ public class PlaybackPane extends BorderPane {
             spanY = viewSpanY;
         }
 
-        gc.setStroke(Color.rgb(32, 45, 62, 0.08));
+        gc.setStroke(colors.grid());
         gc.setLineWidth(1.0);
         int gridLines = 5;
         for (int i = 0; i <= gridLines; i++) {
@@ -418,11 +435,12 @@ public class PlaybackPane extends BorderPane {
             gc.strokeLine(PAD_LEFT, gy, PAD_LEFT + plotW, gy);
         }
 
-        gc.setStroke(Color.web("#DDD5D1"));
+        gc.setStroke(colors.border());
         gc.setLineWidth(1.2);
         gc.strokeRect(PAD_LEFT, PAD_TOP, plotW, plotH);
 
-        gc.setStroke(Color.rgb(215, 16, 97, 0.22));
+        gc.setStroke(colors.path());
+        gc.setGlobalAlpha(colors.trailOpacity());
         gc.setLineWidth(1.6);
         gc.beginPath();
         for (int i = 0; i < samples.size(); i++) {
@@ -437,8 +455,9 @@ public class PlaybackPane extends BorderPane {
             }
         }
         gc.stroke();
+        gc.setGlobalAlpha(1.0);
 
-        gc.setFill(Color.web("#706A75"));
+        gc.setFill(colors.text());
         gc.setFont(Font.font("JetBrains Mono", 11));
         gc.fillText(String.format(Locale.US, "x: %.1f m", viewMinX), PAD_LEFT, PAD_TOP + plotH + 18);
         gc.fillText(String.format(Locale.US, "%.1f m", viewMinX + spanX), PAD_LEFT + plotW - 48, PAD_TOP + plotH + 18);
@@ -458,7 +477,7 @@ public class PlaybackPane extends BorderPane {
             return;
         }
 
-        gc.setStroke(TRAVELLED_PATH_COLOR);
+        gc.setStroke(colors.path());
         gc.setLineWidth(2.4);
         gc.beginPath();
         gc.moveTo(screenX[drawnPathIndex], screenY[drawnPathIndex]);
@@ -493,13 +512,13 @@ public class PlaybackPane extends BorderPane {
         double tx = cx + vx * vecScale;
         double ty = cy - vy * vecScale;
 
-        gc.setStroke(VELOCITY_COLOR);
+        gc.setStroke(colors.velocity());
         gc.setLineWidth(2.0);
         gc.strokeLine(cx, cy, tx, ty);
 
-        gc.setFill(BODY_COLOR);
+        gc.setFill(colors.body());
         gc.fillOval(cx - 6, cy - 6, 12, 12);
-        gc.setStroke(Color.WHITE);
+        gc.setStroke(colors.outline());
         gc.setLineWidth(1.5);
         gc.strokeOval(cx - 6, cy - 6, 12, 12);
 

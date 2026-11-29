@@ -8,6 +8,7 @@ import com.motuslab.model.User;
 import org.mindrot.jbcrypt.BCrypt;
 
 import java.time.OffsetDateTime;
+import java.util.Locale;
 
 public class AuthService {
 
@@ -54,10 +55,7 @@ public class AuthService {
         String cleanEmail = validateEmail(email);
         validatePassword(rawPassword);
 
-        String cleanFullName = (fullName == null || fullName.isBlank()) ? null : fullName.trim();
-        if (cleanFullName != null && cleanFullName.length() > 100) {
-            throw new ValidationException("Ad soyad en fazla 100 karakter olabilir.");
-        }
+        String cleanFullName = validateFullName(fullName);
 
         if (userDao.existsByUsername(cleanUsername)) {
             throw new ValidationException("Bu kullanıcı adı zaten kullanılıyor.");
@@ -120,15 +118,23 @@ public class AuthService {
         return trimmed;
     }
 
-    private String validateEmail(String email) {
+    static String validateEmail(String email) {
         if (email == null || email.isBlank()) {
             throw new ValidationException("E-posta adresi boş bırakılamaz.");
         }
-        String trimmed = email.trim();
+        String trimmed = email.trim().toLowerCase(Locale.ROOT);
         if (trimmed.length() > 120 || !trimmed.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
             throw new ValidationException("Geçerli bir e-posta adresi girin.");
         }
         return trimmed;
+    }
+
+    static String validateFullName(String fullName) {
+        String cleanName = (fullName == null || fullName.isBlank()) ? null : fullName.trim();
+        if (cleanName != null && cleanName.length() > 100) {
+            throw new ValidationException("Ad soyad en fazla 100 karakter olabilir.");
+        }
+        return cleanName;
     }
 
     private void validatePassword(String rawPassword) {

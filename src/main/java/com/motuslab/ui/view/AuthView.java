@@ -5,12 +5,14 @@ import com.motuslab.service.AuthService;
 import com.motuslab.service.SessionManager;
 import com.motuslab.ui.UiHelper;
 import com.motuslab.ui.UiTasks;
+import com.motuslab.ui.UiTheme;
 import javafx.animation.AnimationTimer;
 import javafx.animation.FadeTransition;
 import javafx.animation.Interpolator;
 import javafx.animation.ParallelTransition;
 import javafx.animation.ScaleTransition;
 import javafx.animation.TranslateTransition;
+import javafx.beans.binding.Bindings;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -20,9 +22,11 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
+import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.Separator;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TextInputControl;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.HBox;
@@ -31,7 +35,6 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.scene.paint.Color;
 import javafx.util.Duration;
 import org.kordamp.ikonli.feather.Feather;
 import org.kordamp.ikonli.javafx.FontIcon;
@@ -69,6 +72,7 @@ public class AuthView extends StackPane {
 
     private final Label feedbackLabel = new Label();
     private final Button submitButton = new Button("Giriş Yap");
+    private final ProgressIndicator submitProgress = new ProgressIndicator();
     private final Label footerPromptLabel = new Label("Hesabınız yok mu?");
     private final Hyperlink toggleModeLink = new Hyperlink("Kayıt ol");
 
@@ -117,6 +121,10 @@ public class AuthView extends StackPane {
         submitButton.setMinHeight(40);
         submitButton.setDefaultButton(true);
         submitButton.setOnAction(e -> handleSubmit());
+        submitProgress.setMinSize(15, 15);
+        submitProgress.setPrefSize(15, 15);
+        submitProgress.setMaxSize(15, 15);
+        submitProgress.getStyleClass().add("ml-auth-progress");
 
         toggleModeLink.setOnAction(e -> toggleMode());
         footerPromptLabel.getStyleClass().add("ml-text-secondary");
@@ -151,8 +159,8 @@ public class AuthView extends StackPane {
         visiblePasswordField.setManaged(false);
 
         eyeButton.getStyleClass().add("ml-eye-btn");
-        eyeButton.setFocusTraversable(false);
-        eyeButton.setGraphic(UiHelper.icon(Feather.EYE, 15));
+        eyeButton.setTooltip(new Tooltip());
+        updatePasswordVisibilityButton();
         eyeButton.setOnAction(e -> togglePasswordVisibility());
 
         identifierGroup = labeledIconField("Kullanıcı Adı veya E-posta", Feather.MAIL, identifierField);
@@ -168,6 +176,13 @@ public class AuthView extends StackPane {
         visiblePasswordField.setManaged(showPassword);
         passwordField.setVisible(!showPassword);
         passwordField.setManaged(!showPassword);
+        updatePasswordVisibilityButton();
+    }
+
+    private void updatePasswordVisibilityButton() {
+        String action = showPassword ? "Şifreyi gizle" : "Şifreyi göster";
+        eyeButton.setAccessibleText(action);
+        eyeButton.getTooltip().setText(action);
         eyeButton.setGraphic(UiHelper.icon(showPassword ? Feather.EYE_OFF : Feather.EYE, 15));
     }
 
@@ -180,6 +195,7 @@ public class AuthView extends StackPane {
     private VBox labeledIconField(String labelText, Feather icon, TextInputControl input) {
         Label lbl = new Label(labelText);
         lbl.getStyleClass().add("ml-text-bold");
+        lbl.setLabelFor(input);
 
         input.getStyleClass().add("ml-input-bare");
         HBox.setHgrow(input, Priority.ALWAYS);
@@ -202,6 +218,8 @@ public class AuthView extends StackPane {
     private VBox labeledPasswordField() {
         Label lbl = new Label("Şifre");
         lbl.getStyleClass().add("ml-text-bold");
+        lbl.labelForProperty().bind(Bindings.when(visiblePasswordField.visibleProperty())
+                .then(visiblePasswordField).otherwise(passwordField));
 
         passwordField.getStyleClass().add("ml-input-bare");
         visiblePasswordField.getStyleClass().add("ml-input-bare");
@@ -215,7 +233,7 @@ public class AuthView extends StackPane {
         group.getStyleClass().add("ml-input-group");
 
         Runnable syncFocus = () -> {
-            boolean focused = passwordField.isFocused() || visiblePasswordField.isFocused();
+            boolean focused = passwordField.isFocused() || visiblePasswordField.isFocused() || eyeButton.isFocused();
             group.getStyleClass().remove("ml-input-group-focused");
             if (focused) {
                 group.getStyleClass().add("ml-input-group-focused");
@@ -223,6 +241,7 @@ public class AuthView extends StackPane {
         };
         passwordField.focusedProperty().addListener((obs, o, n) -> syncFocus.run());
         visiblePasswordField.focusedProperty().addListener((obs, o, n) -> syncFocus.run());
+        eyeButton.focusedProperty().addListener((obs, o, n) -> syncFocus.run());
 
         return new VBox(6, lbl, group);
     }
@@ -234,20 +253,17 @@ public class AuthView extends StackPane {
         }
 
         if (registerMode) {
-            submitButton.setText("Kayıt Ol");
-            submitButton.setGraphic(UiHelper.icon(Feather.USER_PLUS, 15, "ml-icon-light"));
             footerPromptLabel.setText("Zaten hesabınız var mı?");
             toggleModeLink.setText("Giriş yap");
 
             formBox.getChildren().setAll(usernameGroup, emailGroup, fullNameGroup, passwordGroup);
         } else {
-            submitButton.setText("Giriş Yap");
-            submitButton.setGraphic(UiHelper.icon(Feather.LOG_IN, 15, "ml-icon-light"));
             footerPromptLabel.setText("Hesabınız yok mu?");
             toggleModeLink.setText("Kayıt ol");
 
             formBox.getChildren().setAll(identifierGroup, passwordGroup);
         }
+        updateSubmitButton(false);
     }
 
     private void handleSubmit() {
@@ -265,6 +281,7 @@ public class AuthView extends StackPane {
                     renderForm();
                     identifierField.setText(user.getUsername());
                     UiHelper.setFeedback(feedbackLabel, "Kayıt başarılı. Şimdi giriş yapabilirsiniz.", false);
+                    passwordField.requestFocus();
                 }
             }, this::showSubmitError);
         } else {
@@ -290,6 +307,17 @@ public class AuthView extends StackPane {
         submitButton.setDisable(submitting);
         formBox.setDisable(submitting);
         toggleModeLink.setDisable(submitting);
+        updateSubmitButton(submitting);
+    }
+
+    private void updateSubmitButton(boolean submitting) {
+        if (submitting) {
+            submitButton.setText(registerMode ? "Hesap oluşturuluyor…" : "Giriş yapılıyor…");
+            submitButton.setGraphic(submitProgress);
+        } else {
+            submitButton.setText(registerMode ? "Kayıt Ol" : "Giriş Yap");
+            submitButton.setGraphic(UiHelper.icon(registerMode ? Feather.USER_PLUS : Feather.LOG_IN, 15, "ml-icon-light"));
+        }
     }
 
     private Node createBrandHeader() {
@@ -438,6 +466,7 @@ public class AuthView extends StackPane {
         }
         GraphicsContext gc = particleCanvas.getGraphicsContext2D();
         gc.clearRect(0, 0, w, h);
+        UiTheme.CanvasColors colors = UiTheme.canvasColors();
 
         for (Particle p : particles) {
             p.y -= p.v;
@@ -447,10 +476,10 @@ public class AuthView extends StackPane {
                 p.v = random.nextDouble() * 0.30 + 0.08;
                 p.o = random.nextDouble() * 0.22 + 0.08;
             }
-            gc.setFill(p.accent
-                    ? Color.rgb(215, 16, 97, p.o)
-                    : Color.rgb(32, 45, 62, p.o));
+            gc.setGlobalAlpha(p.o);
+            gc.setFill(p.accent ? colors.path() : colors.particles());
             gc.fillRect(p.x, p.y, 1.2, 3.0);
         }
+        gc.setGlobalAlpha(1.0);
     }
 }

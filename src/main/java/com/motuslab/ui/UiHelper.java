@@ -11,12 +11,10 @@ import org.kordamp.ikonli.feather.Feather;
 import org.kordamp.ikonli.javafx.FontIcon;
 
 import java.io.InputStream;
-import java.net.URL;
 import java.util.concurrent.Callable;
 
 public final class UiHelper {
 
-    private static final String STYLESHEET = "/css/motuslab.css";
     private static final String APP_ICON = "/images/logo-icon.png";
 
     private UiHelper() {
@@ -36,10 +34,7 @@ public final class UiHelper {
     }
 
     public static void styleDialog(Dialog<?> dialog) {
-        URL css = UiHelper.class.getResource(STYLESHEET);
-        if (css != null) {
-            dialog.getDialogPane().getStylesheets().add(css.toExternalForm());
-        }
+        UiTheme.style(dialog.getDialogPane());
         if (dialog.getDialogPane().getScene() != null
                 && dialog.getDialogPane().getScene().getWindow() instanceof Stage stage) {
             applyIcon(stage);
