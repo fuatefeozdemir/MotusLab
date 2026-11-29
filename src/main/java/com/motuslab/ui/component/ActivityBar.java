@@ -21,6 +21,7 @@ public class ActivityBar extends VBox {
         EXPLORER,
         OVERVIEW,
         EXPERIMENTS,
+        PLAYBACK,
         COMPARISON,
         ARCHIVE,
         MANAGEMENT
@@ -37,6 +38,7 @@ public class ActivityBar extends VBox {
         addItem(Item.EXPLORER, Feather.FOLDER, "Explorer (Sol Paneli Aç/Kapat)", onSelect);
         addItem(Item.OVERVIEW, Feather.HOME, "Genel Bakış", onSelect);
         addItem(Item.EXPERIMENTS, Feather.LAYERS, "Deney Kütüphanesi", onSelect);
+        addItem(Item.PLAYBACK, Feather.PLAY_CIRCLE, "Canlı Hareket Sahnesi", onSelect);
         addItem(Item.COMPARISON, Feather.GIT_MERGE, "Karşılaştırma", onSelect);
         addItem(Item.ARCHIVE, Feather.ARCHIVE, "Arşiv", onSelect);
 
