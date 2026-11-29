@@ -834,3 +834,27 @@
     -fx-pref-height:        1;
     -fx-max-height:         1;
 }
+
+/* --- Standart Panel Başlığı & Aktif Sekme Kontrastı --- */
+.ml-panel-header {
+    -fx-background-color:   -ml-surface-elevated;
+    -fx-border-color:       transparent transparent -ml-border-subtle transparent;
+    -fx-border-width:       0 0 1 0;
+    -fx-padding:            8 12 8 12;
+}
+
+.ml-workbench-tabs .tab {
+    -fx-background-color:   rgba(32, 45, 62, 0.03);
+    -fx-opacity:            0.80;
+}
+
+.ml-workbench-tabs .tab:hover {
+    -fx-opacity:            1.0;
+}
+
+.ml-workbench-tabs .tab:selected {
+    -fx-background-color:   -ml-surface;
+    -fx-opacity:            1.0;
+    -fx-border-color:       -ml-magenta -ml-border transparent -ml-border;
+    -fx-border-width:       2 1 0 1;
+}

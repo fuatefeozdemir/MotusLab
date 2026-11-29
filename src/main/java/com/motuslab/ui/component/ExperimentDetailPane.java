@@ -17,6 +17,7 @@ import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.Slider;
+import javafx.scene.control.SplitPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
@@ -37,7 +38,6 @@ import java.util.function.Consumer;
 public class ExperimentDetailPane extends BorderPane {
 
     public record Actions(
-            Runnable onBack,
             Consumer<Boolean> onRunSimulation,
             Runnable onSaveParameters,
             Runnable onEditExperiment,
@@ -118,11 +118,10 @@ public class ExperimentDetailPane extends BorderPane {
         parameterInputs.clear();
         clearFeedback();
         setUnsavedVisible(false);
-        setRight(null);
 
         Label title = new Label("Bir deney seçin");
         title.getStyleClass().add("ml-section-title");
-        Label sub = new Label("Deney kütüphanesinden mevcut bir deneyi açın veya yeni bir simülasyon oluşturun.");
+        Label sub = new Label("Explorer üzerinden bir deney seçin veya yeni bir simülasyon oluşturun.");
         sub.getStyleClass().add("ml-text-muted");
 
         VBox emptyBox = new VBox(10, UiHelper.icon(Feather.SLIDERS, 36, "ml-icon-accent"), title, sub);
@@ -143,24 +142,14 @@ public class ExperimentDetailPane extends BorderPane {
         boolean canEdit = (isOwner || "EDIT".equals(permission)) && !isArchived;
         boolean canRun = (canEdit || "RUN".equals(permission)) && !isArchived;
 
-        // --- Breadcrumb ve Geri Dönüş ---
-        Button backButton = new Button("Geri", UiHelper.icon(Feather.ARROW_LEFT, 14));
-        backButton.getStyleClass().add("ml-back-btn");
-        backButton.setGraphicTextGap(5);
-        backButton.setOnAction(e -> actions.onBack().run());
-
-        String sectionName = isArchived ? "ARŞİV" : "DENEYLER";
-        Label breadcrumb = new Label(sectionName + "  /  " + experiment.getTitle().toUpperCase(Locale.ROOT));
-        breadcrumb.getStyleClass().add("ml-breadcrumb");
-
-        HBox navRow = new HBox(10, backButton, breadcrumb);
-        navRow.setAlignment(Pos.CENTER_LEFT);
-
-        // --- Başlık ve Aksiyon Barı ---
+        // --- Sadeleştirilmiş Başlık ve Aksiyon Barı ---
         Label titleLabel = new Label(experiment.getTitle());
         titleLabel.getStyleClass().add("ml-page-title");
 
-        HBox titleRow = new HBox(10, titleLabel);
+        Label simTypeBadge = new Label(experiment.getSimulationTypeName());
+        simTypeBadge.getStyleClass().add("ml-badge");
+
+        HBox titleRow = new HBox(10, titleLabel, simTypeBadge);
         titleRow.setAlignment(Pos.CENTER_LEFT);
         if (isArchived) {
             Label archiveBadge = new Label("ARŞİV");
@@ -168,14 +157,10 @@ public class ExperimentDetailPane extends BorderPane {
             titleRow.getChildren().add(archiveBadge);
         }
 
-        Label metaLabel = new Label(
-                experiment.getSimulationTypeName()
-                        + "  ·  @" + experiment.getOwnerUsername()
-                        + "  ·  " + permission
-        );
-        metaLabel.getStyleClass().addAll("ml-text-secondary", "ml-mono");
+        Label ownerMeta = new Label("@" + experiment.getOwnerUsername() + " · " + permission);
+        ownerMeta.getStyleClass().addAll("ml-text-muted", "ml-mono");
 
-        VBox titleBlock = new VBox(5, titleRow, metaLabel);
+        VBox titleBlock = new VBox(4, titleRow, ownerMeta);
         if (experiment.getDescription() != null && !experiment.getDescription().isBlank()) {
             Label descLabel = new Label(experiment.getDescription());
             descLabel.getStyleClass().add("ml-text-secondary");
@@ -195,9 +180,9 @@ public class ExperimentDetailPane extends BorderPane {
             runProgress.setVisible(false);
             runProgress.setManaged(false);
 
-            runSimButton = new Button("Simülasyonu Çalıştır", UiHelper.icon(Feather.PLAY, 14, "ml-icon-light"));
+            runSimButton = new Button("Çalıştır", UiHelper.icon(Feather.PLAY, 14, "ml-icon-light"));
             runSimButton.getStyleClass().add("ml-btn-primary");
-            runSimButton.setGraphicTextGap(7);
+            runSimButton.setGraphicTextGap(6);
             runSimButton.setOnAction(e -> actions.onRunSimulation().accept(canEdit));
             actionBox.getChildren().addAll(runProgress, runSimButton);
         }
@@ -210,17 +195,20 @@ public class ExperimentDetailPane extends BorderPane {
         HBox headerBar = new HBox(16, titleBlock, headerSpacer, actionBox);
         headerBar.setAlignment(Pos.TOP_LEFT);
 
-        VBox centerContent = new VBox(16, navRow, headerBar, feedbackLabel, runResultPane);
+        VBox centerContent = new VBox(16, headerBar, feedbackLabel, runResultPane);
         centerContent.getStyleClass().add("ml-detail-pane");
 
         ScrollPane centerScroll = new ScrollPane(centerContent);
         centerScroll.setFitToWidth(true);
         centerScroll.getStyleClass().add("ml-scroll-pane");
-        setCenter(centerScroll);
 
-        // --- Sağ Inspector Paneli ---
+        // --- Sağ Inspector Paneli (Standart Başlık + SplitPane) ---
         Label inspectorKicker = new Label("INSPECTOR");
         inspectorKicker.getStyleClass().add("ml-inspector-kicker");
+
+        HBox inspectorHeader = new HBox(inspectorKicker);
+        inspectorHeader.setAlignment(Pos.CENTER_LEFT);
+        inspectorHeader.getStyleClass().add("ml-panel-header");
 
         VBox paramsTabContent = buildParamsInspector(params, canEdit);
         VBox runsTabContent = buildRunsInspector();
@@ -236,10 +224,18 @@ public class ExperimentDetailPane extends BorderPane {
         inspectorTabs.getStyleClass().add("ml-tabs");
         VBox.setVgrow(inspectorTabs, Priority.ALWAYS);
 
-        VBox inspectorPane = new VBox(4, inspectorKicker, inspectorTabs);
+        VBox inspectorPane = new VBox(inspectorHeader, inspectorTabs);
         inspectorPane.getStyleClass().add("ml-inspector");
-        inspectorPane.setPrefWidth(320);
-        setRight(inspectorPane);
+        inspectorPane.setMinWidth(240);
+        inspectorPane.setPrefWidth(310);
+        inspectorPane.setMaxWidth(440);
+
+        SplitPane split = new SplitPane(centerScroll, inspectorPane);
+        split.getStyleClass().add("ml-workbench-split");
+        SplitPane.setResizableWithParent(inspectorPane, false);
+        split.setDividerPositions(0.74);
+
+        setCenter(split);
     }
 
     public void markParametersSaved() {
@@ -292,7 +288,7 @@ public class ExperimentDetailPane extends BorderPane {
 
     private VBox buildParamsInspector(List<ExperimentParameter> params, boolean canEdit) {
         VBox listBox = new VBox(12);
-        listBox.setPadding(new Insets(12, 4, 12, 4));
+        listBox.setPadding(new Insets(12, 10, 12, 10));
 
         for (ExperimentParameter param : params) {
             Label nameLabel = new Label(param.getParameterName());
@@ -383,7 +379,10 @@ public class ExperimentDetailPane extends BorderPane {
             saveBtn.setGraphicTextGap(6);
             saveBtn.setMaxWidth(Double.MAX_VALUE);
             saveBtn.setOnAction(e -> actions.onSaveParameters().run());
-            wrapper.getChildren().addAll(unsavedLabel, saveBtn);
+
+            VBox footer = new VBox(6, unsavedLabel, saveBtn);
+            footer.setPadding(new Insets(0, 10, 10, 10));
+            wrapper.getChildren().add(footer);
         }
         return wrapper;
     }
@@ -397,7 +396,7 @@ public class ExperimentDetailPane extends BorderPane {
 
         VBox.setVgrow(runListView, Priority.ALWAYS);
         VBox wrapper = new VBox(10, compareBtn, runListView);
-        wrapper.setPadding(new Insets(10, 0, 0, 0));
+        wrapper.setPadding(new Insets(10));
         return wrapper;
     }
 
@@ -431,7 +430,7 @@ public class ExperimentDetailPane extends BorderPane {
     public void setRunningState(boolean running) {
         if (runSimButton != null) {
             runSimButton.setDisable(running);
-            runSimButton.setText(running ? "Çalıştırılıyor..." : "Simülasyonu Çalıştır");
+            runSimButton.setText(running ? "Çalıştırılıyor..." : "Çalıştır");
         }
         if (runProgress != null) {
             runProgress.setVisible(running);

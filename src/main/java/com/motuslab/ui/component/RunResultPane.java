@@ -9,8 +9,8 @@ import com.motuslab.model.RunStatusHistory;
 import com.motuslab.model.SimulationRun;
 import com.motuslab.service.CsvExportService;
 import com.motuslab.service.SimulationRunService;
-import com.motuslab.ui.dialog.EditRunDialog;
 import com.motuslab.ui.UiHelper;
+import com.motuslab.ui.dialog.EditRunDialog;
 import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -61,7 +61,7 @@ public class RunResultPane extends VBox {
         this.onRunsChanged = onRunsChanged;
     }
 
-    public void render(Experiment experiment, SimulationRun run) {
+    public void render(Experiment experiment, SimulationRun run, List<RunSample> preloadedSamples) {
         getChildren().clear();
         if (experiment == null || run == null) {
             Label empty = new Label("Sonuçları incelemek için simülasyonu çalıştırın veya sağdaki Geçmiş sekmesinden bir çalıştırma seçin.");
@@ -101,11 +101,13 @@ public class RunResultPane extends VBox {
             runHeader.getChildren().add(editRunBtn);
         }
 
+        List<RunSample> allSamples = preloadedSamples != null ? preloadedSamples : List.of();
+
         Button exportCsvBtn = new Button("CSV", UiHelper.icon(Feather.DOWNLOAD, 13));
         exportCsvBtn.getStyleClass().add("ml-btn-secondary");
         exportCsvBtn.setGraphicTextGap(5);
         exportCsvBtn.setDisable(!"COMPLETED".equals(run.getStatus()));
-        exportCsvBtn.setOnAction(e -> handleExportCsv(experiment, run));
+        exportCsvBtn.setOnAction(e -> handleExportCsv(experiment, run, allSamples));
         runHeader.getChildren().add(exportCsvBtn);
 
         if (canManage) {
@@ -135,7 +137,6 @@ public class RunResultPane extends VBox {
 
         try {
             List<RunMetric> metrics = simulationRunService.getMetricsByRun(run.getId());
-            List<RunSample> allSamples = simulationRunService.getSamplesByRun(run.getId());
             List<RunParameterSnapshot> snapshots = simulationRunService.getSnapshotsByRun(run.getId());
             List<RunStatusHistory> history = simulationRunService.getStatusHistoryByRun(run.getId());
 
@@ -280,7 +281,6 @@ public class RunResultPane extends VBox {
         HBox header = new HBox(8, titleBox, sp, coordLabel, zoomInBtn, zoomOutBtn, resetBtn);
         header.setAlignment(Pos.CENTER_LEFT);
 
-        // Fare ile gezerken canlı koordinat okuması
         chart.setOnMouseMoved(e -> {
             Node plot = chart.lookup(".chart-plot-background");
             if (plot == null) return;
@@ -349,7 +349,7 @@ public class RunResultPane extends VBox {
         return pane;
     }
 
-    private void handleExportCsv(Experiment experiment, SimulationRun run) {
+    private void handleExportCsv(Experiment experiment, SimulationRun run, List<RunSample> samples) {
         FileChooser chooser = new FileChooser();
         chooser.setTitle("CSV Olarak Dışa Aktar");
         chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV Dosyaları", "*.csv"));
@@ -360,13 +360,15 @@ public class RunResultPane extends VBox {
 
         try {
             List<RunMetric> metrics = simulationRunService.getMetricsByRun(run.getId());
-            List<RunSample> samples = simulationRunService.getSamplesByRun(run.getId());
+            List<RunSample> exportSamples = samples.isEmpty()
+                    ? simulationRunService.getSamplesByRun(run.getId())
+                    : samples;
             csvExportService.exportRunToCsv(
                     file.toPath(),
                     experiment.getTitle(),
                     run,
                     metrics,
-                    samples
+                    exportSamples
             );
             feedbackHandler.accept("CSV dışa aktarıldı: " + file.getName(), false);
         } catch (MotusLabException ex) {

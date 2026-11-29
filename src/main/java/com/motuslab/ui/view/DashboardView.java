@@ -120,7 +120,6 @@ public class DashboardView extends BorderPane {
         );
 
         ExperimentDetailPane.Actions actions = new ExperimentDetailPane.Actions(
-                this::openOverviewTab,
                 this::handleRunSimulation,
                 this::handleSaveParameters,
                 () -> handleEditExperiment(selectedExperiment),
@@ -128,10 +127,7 @@ public class DashboardView extends BorderPane {
                 archive -> handleToggleArchive(selectedExperiment, archive),
                 () -> handleDeleteExperiment(selectedExperiment),
                 this::openComparisonTab,
-                run -> {
-                    runResultPane.render(selectedExperiment, run);
-                    updateStatusBarAndDrawerForRun(run);
-                }
+                this::handleRunSelected
         );
         this.detailPane = new ExperimentDetailPane(runResultPane, actions);
 
@@ -310,38 +306,39 @@ public class DashboardView extends BorderPane {
         }
     }
 
-    private void updateStatusBarAndDrawerForRun(SimulationRun run) {
+    private void handleRunSelected(SimulationRun run) {
         if (selectedExperiment == null) {
             return;
         }
         if (run == null) {
+            runResultPane.render(selectedExperiment, null, List.of());
             bottomDrawer.setSamples(List.of());
             playbackPane.load(selectedExperiment, null, List.of());
             statusBar.setContext(selectedExperiment.getSimulationTypeCode(), selectedExperiment.getTitle());
             return;
         }
+
+        List<RunSample> samples = List.of();
         if ("COMPLETED".equals(run.getStatus())) {
             try {
-                List<RunSample> samples = simulationRunService.getSamplesByRun(run.getId());
-                bottomDrawer.setSamples(samples);
-                playbackPane.load(selectedExperiment, run, samples);
+                samples = simulationRunService.getSamplesByRun(run.getId());
                 statusBar.setContext(
                         selectedExperiment.getSimulationTypeCode(),
                         selectedExperiment.getTitle() + " · " + run.getDisplayName() + " · " + samples.size() + " örnek"
                 );
             } catch (MotusLabException ex) {
-                bottomDrawer.setSamples(List.of());
-                playbackPane.load(selectedExperiment, null, List.of());
                 bottomDrawer.log("Örnekler yüklenemedi: " + ex.getMessage(), true);
             }
         } else {
-            bottomDrawer.setSamples(List.of());
-            playbackPane.load(selectedExperiment, null, List.of());
             statusBar.setContext(
                     selectedExperiment.getSimulationTypeCode(),
                     selectedExperiment.getTitle() + " · " + run.getDisplayName() + " (" + run.getStatus() + ")"
             );
         }
+
+        runResultPane.render(selectedExperiment, run, samples);
+        bottomDrawer.setSamples(samples);
+        playbackPane.load(selectedExperiment, run, samples);
     }
 
     private void renderSelectedExperiment() {
@@ -390,8 +387,7 @@ public class DashboardView extends BorderPane {
             List<SimulationRun> runs = simulationRunService.getRunsByExperiment(experimentId);
             detailPane.setRuns(runs, selectRunId);
             if (runs.isEmpty()) {
-                runResultPane.render(selectedExperiment, null);
-                updateStatusBarAndDrawerForRun(null);
+                handleRunSelected(null);
             }
         } catch (MotusLabException ex) {
             detailPane.showFeedback(ex.getMessage(), true);
