@@ -8,6 +8,8 @@ import com.motuslab.model.RunSample;
 import com.motuslab.model.RunStatusHistory;
 import com.motuslab.model.SimulationRun;
 import com.motuslab.simulation.SimulationSample;
+import org.postgresql.util.PSQLException;
+import org.postgresql.util.ServerErrorMessage;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -22,6 +24,14 @@ import java.util.Optional;
 public class SimulationRunDao {
 
     private static final int BATCH_SIZE = 1000;
+
+    private static final String BASE_SELECT = """
+            SELECT sr.id, sr.experiment_id, sr.run_number, sr.name, sr.notes,
+                   sr.triggered_by, u.username AS triggered_by_username,
+                   sr.status, sr.created_at, sr.started_at, sr.finished_at, sr.error_message
+            FROM simulation_runs sr
+            JOIN users u ON u.id = sr.triggered_by
+            """;
 
     public int createRunRecord(int experimentId, int userId) {
         String sql = "SELECT sp_create_run_record(?, ?)";
@@ -39,7 +49,7 @@ public class SimulationRunDao {
                 throw new DataAccessException("Çalıştırma kaydı oluşturuldu ancak ID alınamadı.");
             }
         } catch (SQLException e) {
-            throw new DataAccessException(e.getMessage(), e);
+            throw new DataAccessException(extractCleanMessage(e, "Çalıştırma kaydı oluşturulamadı."), e);
         }
     }
 
@@ -98,7 +108,9 @@ public class SimulationRunDao {
                             ps.executeBatch();
                         }
                     }
-                    ps.executeBatch();
+                    if (count % BATCH_SIZE != 0) {
+                        ps.executeBatch();
+                    }
                 }
 
                 try (PreparedStatement ps = conn.prepareStatement(insertMetricSql)) {
@@ -148,15 +160,7 @@ public class SimulationRunDao {
     }
 
     public List<SimulationRun> findByExperimentId(int experimentId) {
-        String sql = """
-                SELECT sr.id, sr.experiment_id, sr.run_number, sr.name, sr.notes,
-                       sr.triggered_by, u.username AS triggered_by_username,
-                       sr.status, sr.created_at, sr.started_at, sr.finished_at, sr.error_message
-                FROM simulation_runs sr
-                JOIN users u ON u.id = sr.triggered_by
-                WHERE sr.experiment_id = ?
-                ORDER BY sr.created_at DESC
-                """;
+        String sql = BASE_SELECT + " WHERE sr.experiment_id = ? ORDER BY sr.run_number DESC";
         List<SimulationRun> list = new ArrayList<>();
 
         try (Connection conn = DatabaseConnection.getConnection();
@@ -175,14 +179,7 @@ public class SimulationRunDao {
     }
 
     public Optional<SimulationRun> findById(int runId) {
-        String sql = """
-                SELECT sr.id, sr.experiment_id, sr.run_number, sr.name, sr.notes,
-                       sr.triggered_by, u.username AS triggered_by_username,
-                       sr.status, sr.created_at, sr.started_at, sr.finished_at, sr.error_message
-                FROM simulation_runs sr
-                JOIN users u ON u.id = sr.triggered_by
-                WHERE sr.id = ?
-                """;
+        String sql = BASE_SELECT + " WHERE sr.id = ?";
 
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -257,23 +254,6 @@ public class SimulationRunDao {
         } catch (SQLException e) {
             throw new DataAccessException("Metrik verileri alınırken hata oluştu.", e);
         }
-    }
-
-    private SimulationRun mapRun(ResultSet rs) throws SQLException {
-        SimulationRun run = new SimulationRun();
-        run.setId(rs.getInt("id"));
-        run.setExperimentId(rs.getInt("experiment_id"));
-        run.setTriggeredBy(rs.getInt("triggered_by"));
-        run.setTriggeredByUsername(rs.getString("triggered_by_username"));
-        run.setStatus(rs.getString("status"));
-        run.setCreatedAt(rs.getObject("created_at", OffsetDateTime.class));
-        run.setStartedAt(rs.getObject("started_at", OffsetDateTime.class));
-        run.setFinishedAt(rs.getObject("finished_at", OffsetDateTime.class));
-        run.setErrorMessage(rs.getString("error_message"));
-        run.setRunNumber(rs.getInt("run_number"));
-        run.setName(rs.getString("name"));
-        run.setNotes(rs.getString("notes"));
-        return run;
     }
 
     public List<RunParameterSnapshot> findSnapshotsByRunId(int runId) {
@@ -366,5 +346,32 @@ public class SimulationRunDao {
         } catch (SQLException e) {
             throw new DataAccessException("Çalıştırma silinirken hata oluştu.", e);
         }
+    }
+
+    private SimulationRun mapRun(ResultSet rs) throws SQLException {
+        SimulationRun run = new SimulationRun();
+        run.setId(rs.getInt("id"));
+        run.setExperimentId(rs.getInt("experiment_id"));
+        run.setTriggeredBy(rs.getInt("triggered_by"));
+        run.setTriggeredByUsername(rs.getString("triggered_by_username"));
+        run.setStatus(rs.getString("status"));
+        run.setCreatedAt(rs.getObject("created_at", OffsetDateTime.class));
+        run.setStartedAt(rs.getObject("started_at", OffsetDateTime.class));
+        run.setFinishedAt(rs.getObject("finished_at", OffsetDateTime.class));
+        run.setErrorMessage(rs.getString("error_message"));
+        run.setRunNumber(rs.getInt("run_number"));
+        run.setName(rs.getString("name"));
+        run.setNotes(rs.getString("notes"));
+        return run;
+    }
+
+    private static String extractCleanMessage(SQLException e, String fallback) {
+        if (e instanceof PSQLException psqlEx) {
+            ServerErrorMessage sem = psqlEx.getServerErrorMessage();
+            if (sem != null && sem.getMessage() != null && !sem.getMessage().isBlank()) {
+                return sem.getMessage();
+            }
+        }
+        return fallback;
     }
 }
