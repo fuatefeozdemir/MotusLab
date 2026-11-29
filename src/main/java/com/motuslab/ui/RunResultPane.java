@@ -28,7 +28,6 @@ import javafx.stage.FileChooser;
 import org.kordamp.ikonli.feather.Feather;
 
 import java.io.File;
-import java.nio.file.Path;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -82,29 +81,39 @@ public class RunResultPane extends VBox {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        Button editRunBtn = new Button("", UiHelper.icon(Feather.EDIT_2, 14));
-        editRunBtn.getStyleClass().add("ml-icon-btn");
-        editRunBtn.setTooltip(new Tooltip("Çalıştırma Adını / Notunu Düzenle"));
-        editRunBtn.setOnAction(e -> {
-            if (EditRunDialog.show(run, simulationRunService)) {
-                feedbackHandler.accept("Çalıştırma bilgileri güncellendi.", false);
-                onRunsChanged.accept(run.getId());
-            }
-        });
+        boolean canManage = simulationRunService.canManageRun(experiment, run);
+
+        HBox runHeader = new HBox(8, titleGroup, spacer);
+        runHeader.setAlignment(Pos.CENTER_LEFT);
+
+        if (canManage) {
+            Button editRunBtn = new Button("", UiHelper.icon(Feather.EDIT_2, 14));
+            editRunBtn.getStyleClass().add("ml-icon-btn");
+            editRunBtn.setTooltip(new Tooltip("Çalıştırma Adını / Notunu Düzenle"));
+            editRunBtn.setOnAction(e -> {
+                if (EditRunDialog.show(run, simulationRunService)) {
+                    feedbackHandler.accept("Çalıştırma bilgileri güncellendi.", false);
+                    onRunsChanged.accept(run.getId());
+                }
+            });
+            runHeader.getChildren().add(editRunBtn);
+        }
 
         Button exportCsvBtn = new Button("CSV", UiHelper.icon(Feather.DOWNLOAD, 13));
         exportCsvBtn.getStyleClass().add("ml-btn-secondary");
         exportCsvBtn.setGraphicTextGap(5);
         exportCsvBtn.setDisable(!"COMPLETED".equals(run.getStatus()));
         exportCsvBtn.setOnAction(e -> handleExportCsv(experiment, run));
+        runHeader.getChildren().add(exportCsvBtn);
 
-        Button deleteRunBtn = new Button("", UiHelper.icon(Feather.TRASH_2, 14, "ml-icon-danger"));
-        deleteRunBtn.getStyleClass().add("ml-icon-btn");
-        deleteRunBtn.setTooltip(new Tooltip("Çalıştırmayı Sil"));
-        deleteRunBtn.setOnAction(e -> handleDeleteRun(run));
+        if (canManage) {
+            Button deleteRunBtn = new Button("", UiHelper.icon(Feather.TRASH_2, 14, "ml-icon-danger"));
+            deleteRunBtn.getStyleClass().add("ml-icon-btn");
+            deleteRunBtn.setTooltip(new Tooltip("Çalıştırmayı Sil"));
+            deleteRunBtn.setOnAction(e -> handleDeleteRun(run));
+            runHeader.getChildren().add(deleteRunBtn);
+        }
 
-        HBox runHeader = new HBox(8, titleGroup, spacer, editRunBtn, exportCsvBtn, deleteRunBtn);
-        runHeader.setAlignment(Pos.CENTER_LEFT);
         getChildren().add(runHeader);
 
         if (run.getNotes() != null && !run.getNotes().isBlank()) {
@@ -356,7 +365,8 @@ public class RunResultPane extends VBox {
                     run,
                     metrics,
                     samples
-            );            feedbackHandler.accept("CSV dışa aktarıldı: " + file.getName(), false);
+            );
+            feedbackHandler.accept("CSV dışa aktarıldı: " + file.getName(), false);
         } catch (MotusLabException ex) {
             feedbackHandler.accept(ex.getMessage(), true);
         }

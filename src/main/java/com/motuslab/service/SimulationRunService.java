@@ -94,27 +94,32 @@ public class SimulationRunService {
     }
 
     public List<SimulationRun> getRunsByExperiment(int experimentId) {
-        SessionManager.requireCurrentUser();
+        User currentUser = SessionManager.requireCurrentUser();
+        requireReadAccess(experimentId, currentUser);
         return simulationRunDao.findByExperimentId(experimentId);
     }
 
     public List<RunSample> getSamplesByRun(int runId) {
-        SessionManager.requireCurrentUser();
+        User currentUser = SessionManager.requireCurrentUser();
+        requireReadAccessByRun(runId, currentUser);
         return simulationRunDao.findSamplesByRunId(runId);
     }
 
     public List<RunMetric> getMetricsByRun(int runId) {
-        SessionManager.requireCurrentUser();
+        User currentUser = SessionManager.requireCurrentUser();
+        requireReadAccessByRun(runId, currentUser);
         return simulationRunDao.findMetricsByRunId(runId);
     }
 
     public List<RunParameterSnapshot> getSnapshotsByRun(int runId) {
-        SessionManager.requireCurrentUser();
+        User currentUser = SessionManager.requireCurrentUser();
+        requireReadAccessByRun(runId, currentUser);
         return simulationRunDao.findSnapshotsByRunId(runId);
     }
 
     public List<RunStatusHistory> getStatusHistoryByRun(int runId) {
-        SessionManager.requireCurrentUser();
+        User currentUser = SessionManager.requireCurrentUser();
+        requireReadAccessByRun(runId, currentUser);
         return simulationRunDao.findStatusHistoryByRunId(runId);
     }
 
@@ -150,6 +155,23 @@ public class SimulationRunService {
     public boolean canManageRun(Experiment experiment, SimulationRun run) {
         User currentUser = SessionManager.requireCurrentUser();
         return hasManageRunPermission(experiment, run, currentUser);
+    }
+
+    private void requireReadAccessByRun(int runId, User user) {
+        SimulationRun run = simulationRunDao.findById(runId)
+                .orElseThrow(() -> new NotFoundException("Çalıştırma bulunamadı."));
+        requireReadAccess(run.getExperimentId(), user);
+    }
+
+    private void requireReadAccess(int experimentId, User user) {
+        Experiment experiment = experimentDao.findById(experimentId)
+                .orElseThrow(() -> new NotFoundException("Deney bulunamadı."));
+        boolean hasAccess = user.isAdmin()
+                || experiment.getOwnerId() == user.getId()
+                || experimentMemberDao.findPermission(experimentId, user.getId()).isPresent();
+        if (!hasAccess) {
+            throw new AuthorizationException("Bu deneyin verilerine erişim yetkiniz yok.");
+        }
     }
 
     private void requireManageRunPermission(Experiment experiment, SimulationRun run, User user) {
