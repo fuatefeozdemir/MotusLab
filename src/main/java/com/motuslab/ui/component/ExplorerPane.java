@@ -62,7 +62,7 @@ public class ExplorerPane extends VBox {
         this.currentUser = currentUser;
         this.actions = actions;
 
-        getStyleClass().add("ml-explorer-pane");
+        getStyleClass().addAll("ml-island", "ml-explorer-pane");
         setMinWidth(190);
         setPrefWidth(240);
         setMaxWidth(380);
@@ -88,7 +88,7 @@ public class ExplorerPane extends VBox {
 
         HBox header = new HBox(4, kicker, spacer, newBtn, refreshBtn);
         header.setAlignment(Pos.CENTER_LEFT);
-        header.getStyleClass().add("ml-explorer-header");
+        header.getStyleClass().add("ml-panel-header");
 
         // --- Arama Kutusu ---
         searchField.setPromptText("Deney ara...");

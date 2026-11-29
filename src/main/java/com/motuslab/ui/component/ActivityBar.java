@@ -13,19 +13,16 @@ import org.kordamp.ikonli.feather.Feather;
 import org.kordamp.ikonli.javafx.FontIcon;
 
 import java.util.EnumMap;
-import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
 public class ActivityBar extends VBox {
 
     public enum Item {
-        MANAGEMENT,
-        OVERVIEW,
-        COMPARISON,
-        PLAYBACK,
         EXPLORER,
-        DRAWER
+        INSPECTOR,
+        DRAWER,
+        MANAGEMENT
     }
 
     private final Map<Item, Button> buttons = new EnumMap<>(Item.class);
@@ -36,42 +33,35 @@ public class ActivityBar extends VBox {
         getStyleClass().add("ml-activity-bar");
         setAlignment(Pos.TOP_CENTER);
 
-        String mgmtTip = (currentUser.isAdmin() ? "Yönetim & Profil" : "Profil")
+        addItem(Item.EXPLORER, Feather.FOLDER, "Explorer Paneli (Ctrl+B)", onSelect);
+        addItem(Item.INSPECTOR, Feather.SLIDERS, "Parametreler Paneli (Ctrl+I)", onSelect);
+        addItem(Item.DRAWER, Feather.DATABASE, "Veri & Denetim Paneli (Ctrl+J)", onSelect);
+
+        String mgmtTip = (currentUser.isAdmin() ? "Profil ve Yönetim" : "Profil")
                 + " (@" + currentUser.getUsername() + ")";
         Feather mgmtIcon = currentUser.isAdmin() ? Feather.SHIELD : Feather.USER;
         addItem(Item.MANAGEMENT, mgmtIcon, mgmtTip, onSelect);
-
-        addItem(Item.OVERVIEW, Feather.HOME, "Genel Bakış", onSelect);
-        addItem(Item.COMPARISON, Feather.GIT_MERGE, "Karşılaştırma", onSelect);
-        addItem(Item.PLAYBACK, Feather.PLAY_CIRCLE, "Canlı Hareket Sahnesi", onSelect);
-
-        addItem(Item.EXPLORER, Feather.FOLDER, "Explorer Paneli (Ctrl+B)", onSelect);
-        addItem(Item.DRAWER, Feather.TERMINAL, "Çıktı & Veri Tablosu (Ctrl+J)", onSelect);
 
         Region spacer = new Region();
         VBox.setVgrow(spacer, Priority.ALWAYS);
 
         getChildren().addAll(
-                buttons.get(Item.MANAGEMENT),
-                divider(),
-                buttons.get(Item.OVERVIEW),
-                buttons.get(Item.COMPARISON),
-                buttons.get(Item.PLAYBACK),
+                buttons.get(Item.EXPLORER),
                 spacer,
                 divider(),
-                buttons.get(Item.EXPLORER),
-                buttons.get(Item.DRAWER)
+                buttons.get(Item.INSPECTOR),
+                buttons.get(Item.DRAWER),
+                divider(),
+                buttons.get(Item.MANAGEMENT)
         );
-    }
-
-    public void setActive(Item active) {
-        for (Item item : List.of(Item.MANAGEMENT, Item.OVERVIEW, Item.COMPARISON, Item.PLAYBACK)) {
-            setButtonState(item, item == active);
-        }
     }
 
     public void setExplorerOpen(boolean open) {
         setButtonState(Item.EXPLORER, open);
+    }
+
+    public void setInspectorOpen(boolean open) {
+        setButtonState(Item.INSPECTOR, open);
     }
 
     public void setDrawerOpen(boolean open) {

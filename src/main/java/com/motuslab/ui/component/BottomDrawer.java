@@ -1,14 +1,14 @@
 package com.motuslab.ui.component;
 
+import com.motuslab.model.RunParameterSnapshot;
 import com.motuslab.model.RunSample;
+import com.motuslab.model.RunStatusHistory;
 import com.motuslab.ui.UiHelper;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.ListCell;
-import javafx.scene.control.ListView;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TableColumn;
@@ -20,33 +20,27 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import org.kordamp.ikonli.feather.Feather;
 
-import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Function;
 
 public class BottomDrawer extends VBox {
 
-    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm:ss");
-
-    private final TabPane tabPane = new TabPane();
-    private final Tab tableTab;
-    private final Tab consoleTab;
+    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss");
 
     private final TableView<RunSample> sampleTable = new TableView<>();
-    private final ListView<LogEntry> consoleList = new ListView<>();
+    private final TableView<RunParameterSnapshot> snapshotTable = new TableView<>();
+    private final TableView<RunStatusHistory> historyTable = new TableView<>();
     private final Label rowCountLabel = new Label("0 örnek");
 
-    private record LogEntry(String time, String message, boolean error) {
-    }
-
     public BottomDrawer(Runnable onClose) {
-        getStyleClass().add("ml-bottom-drawer");
-        setMinHeight(120);
-        setPrefHeight(210);
+        getStyleClass().addAll("ml-island", "ml-bottom-drawer");
+        setMinHeight(140);
+        setPrefHeight(220);
 
-        // --- Üst Bar ---
-        Label title = new Label("ÇIKTI & VERİ");
+        // --- Standart Panel Başlığı ---
+        Label title = new Label("VERİ & DENETİM");
         title.getStyleClass().add("ml-inspector-kicker");
 
         rowCountLabel.getStyleClass().addAll("ml-mono", "ml-text-muted");
@@ -54,35 +48,33 @@ public class BottomDrawer extends VBox {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        Button clearBtn = new Button("", UiHelper.icon(Feather.TRASH_2, 13));
-        clearBtn.getStyleClass().add("ml-icon-btn");
-        clearBtn.setFocusTraversable(false);
-        clearBtn.setTooltip(new Tooltip("Konsolu Temizle"));
-        clearBtn.setOnAction(e -> consoleList.getItems().clear());
-
         Button closeBtn = new Button("", UiHelper.icon(Feather.X, 14));
         closeBtn.getStyleClass().add("ml-icon-btn");
         closeBtn.setFocusTraversable(false);
-        closeBtn.setTooltip(new Tooltip("Paneli Gizle"));
+        closeBtn.setTooltip(new Tooltip("Paneli Gizle (Ctrl+J)"));
         closeBtn.setOnAction(e -> onClose.run());
 
-        HBox header = new HBox(8, title, rowCountLabel, spacer, clearBtn, closeBtn);
+        HBox header = new HBox(8, title, rowCountLabel, spacer, closeBtn);
         header.setAlignment(Pos.CENTER_LEFT);
-        header.getStyleClass().add("ml-drawer-header");
+        header.getStyleClass().add("ml-panel-header");
 
-        // --- Veri Tablosu ---
         configureSampleTable();
-        tableTab = new Tab("Veri Tablosu", sampleTable);
-        tableTab.setGraphic(UiHelper.icon(Feather.GRID, 12));
-        tableTab.setClosable(false);
+        configureSnapshotTable();
+        configureHistoryTable();
 
-        // --- Konsol ---
-        configureConsoleList();
-        consoleTab = new Tab("Konsol", consoleList);
-        consoleTab.setGraphic(UiHelper.icon(Feather.TERMINAL, 12));
-        consoleTab.setClosable(false);
+        Tab samplesTab = new Tab("Ham Veri", sampleTable);
+        samplesTab.setGraphic(UiHelper.icon(Feather.GRID, 12));
+        samplesTab.setClosable(false);
 
-        tabPane.getTabs().addAll(tableTab, consoleTab);
+        Tab snapshotTab = new Tab("Parametre Snapshot", snapshotTable);
+        snapshotTab.setGraphic(UiHelper.icon(Feather.SLIDERS, 12));
+        snapshotTab.setClosable(false);
+
+        Tab historyTab = new Tab("Durum Geçmişi", historyTable);
+        historyTab.setGraphic(UiHelper.icon(Feather.ACTIVITY, 12));
+        historyTab.setClosable(false);
+
+        TabPane tabPane = new TabPane(samplesTab, snapshotTab, historyTab);
         tabPane.getStyleClass().add("ml-drawer-tabs");
         VBox.setVgrow(tabPane, Priority.ALWAYS);
 
@@ -94,67 +86,61 @@ public class BottomDrawer extends VBox {
         sampleTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         sampleTable.setPlaceholder(new Label("Görüntülenecek zaman serisi verisi yok."));
 
-        TableColumn<RunSample, String> idxCol = textCol("#", s -> String.valueOf(s.getSampleIndex()));
-        TableColumn<RunSample, String> tCol = textCol("t (s)", s -> fmt(s.getTimeSeconds()));
-        TableColumn<RunSample, String> xCol = textCol("x (m)", s -> fmt(s.getPositionX()));
-        TableColumn<RunSample, String> yCol = textCol("y (m)", s -> fmtNullable(s.getPositionY()));
-        TableColumn<RunSample, String> vxCol = textCol("vx (m/s)", s -> fmt(s.getVelocityX()));
-        TableColumn<RunSample, String> vyCol = textCol("vy (m/s)", s -> fmtNullable(s.getVelocityY()));
-
-        sampleTable.getColumns().setAll(List.of(idxCol, tCol, xCol, yCol, vxCol, vyCol));
+        sampleTable.getColumns().setAll(List.of(
+                textCol("#", s -> String.valueOf(s.getSampleIndex())),
+                textCol("t (s)", s -> fmt(s.getTimeSeconds())),
+                textCol("x (m)", s -> fmt(s.getPositionX())),
+                textCol("y (m)", s -> fmtNullable(s.getPositionY())),
+                textCol("vx (m/s)", s -> fmt(s.getVelocityX())),
+                textCol("vy (m/s)", s -> fmtNullable(s.getVelocityY()))
+        ));
     }
 
-    private void configureConsoleList() {
-        consoleList.getStyleClass().add("ml-console-list");
-        consoleList.setPlaceholder(new Label("Henüz konsol çıktısı yok."));
-        consoleList.setCellFactory(lv -> new ListCell<>() {
-            @Override
-            protected void updateItem(LogEntry item, boolean empty) {
-                super.updateItem(item, empty);
-                getStyleClass().removeAll("ml-console-error");
-                if (empty || item == null) {
-                    setText(null);
-                } else {
-                    setText("[" + item.time() + "] " + item.message());
-                    if (item.error()) {
-                        getStyleClass().add("ml-console-error");
-                    }
-                }
-            }
-        });
+    private void configureSnapshotTable() {
+        snapshotTable.getStyleClass().add("ml-data-table");
+        snapshotTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        snapshotTable.setPlaceholder(new Label("Seçili çalıştırmaya ait parametre snapshot'ı yok."));
+
+        snapshotTable.getColumns().setAll(List.of(
+                textCol("Parametre", RunParameterSnapshot::getParameterName),
+                textCol("Değer", s -> fmt(s.getValue())),
+                textCol("Birim", s -> s.getUnit() != null && !s.getUnit().isBlank() ? s.getUnit() : "—")
+        ));
     }
 
-    public void setSamples(List<RunSample> samples) {
-        if (samples == null || samples.isEmpty()) {
-            sampleTable.setItems(FXCollections.emptyObservableList());
-            rowCountLabel.setText("0 örnek");
-            return;
-        }
-        sampleTable.setItems(FXCollections.observableArrayList(samples));
-        rowCountLabel.setText(samples.size() + " örnek");
+    private void configureHistoryTable() {
+        historyTable.getStyleClass().add("ml-data-table");
+        historyTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        historyTable.setPlaceholder(new Label("Durum geçişi kaydı yok."));
+
+        historyTable.getColumns().setAll(List.of(
+                textCol("Zaman", h -> h.getChangedAt() != null ? h.getChangedAt().format(DATE_FMT) : "—"),
+                textCol("Önceki Durum", h -> h.getOldStatus() != null ? h.getOldStatus() : "—"),
+                textCol("Yeni Durum", RunStatusHistory::getNewStatus)
+        ));
     }
 
-    public void log(String message, boolean isError) {
-        if (message == null || message.isBlank()) {
-            return;
-        }
-        consoleList.getItems().add(new LogEntry(LocalTime.now().format(TIME_FMT), message, isError));
-        consoleList.scrollTo(consoleList.getItems().size() - 1);
-    }
-
-    public void showConsole() {
-        tabPane.getSelectionModel().select(consoleTab);
-    }
-
-    public void showTable() {
-        tabPane.getSelectionModel().select(tableTab);
-    }
-
-    private static TableColumn<RunSample, String> textCol(
-            String title,
-            java.util.function.Function<RunSample, String> mapper
+    public void setRunData(
+            List<RunSample> samples,
+            List<RunParameterSnapshot> snapshots,
+            List<RunStatusHistory> history
     ) {
-        TableColumn<RunSample, String> col = new TableColumn<>(title);
+        List<RunSample> sList = samples != null ? samples : List.of();
+        List<RunParameterSnapshot> pList = snapshots != null ? snapshots : List.of();
+        List<RunStatusHistory> hList = history != null ? history : List.of();
+
+        sampleTable.setItems(FXCollections.observableArrayList(sList));
+        snapshotTable.setItems(FXCollections.observableArrayList(pList));
+        historyTable.setItems(FXCollections.observableArrayList(hList));
+        rowCountLabel.setText(sList.size() + " örnek");
+    }
+
+    public void clear() {
+        setRunData(List.of(), List.of(), List.of());
+    }
+
+    private static <T> TableColumn<T, String> textCol(String title, Function<T, String> mapper) {
+        TableColumn<T, String> col = new TableColumn<>(title);
         col.setCellValueFactory(cell -> new ReadOnlyStringWrapper(mapper.apply(cell.getValue())));
         col.setSortable(false);
         return col;

@@ -3,9 +3,7 @@ package com.motuslab.ui.component;
 import com.motuslab.exception.MotusLabException;
 import com.motuslab.model.Experiment;
 import com.motuslab.model.RunMetric;
-import com.motuslab.model.RunParameterSnapshot;
 import com.motuslab.model.RunSample;
-import com.motuslab.model.RunStatusHistory;
 import com.motuslab.model.SimulationRun;
 import com.motuslab.service.CsvExportService;
 import com.motuslab.service.SimulationRunService;
@@ -19,7 +17,6 @@ import javafx.scene.chart.NumberAxis;
 import javafx.scene.chart.XYChart;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.TitledPane;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
@@ -64,7 +61,7 @@ public class RunResultPane extends VBox {
     public void render(Experiment experiment, SimulationRun run, List<RunSample> preloadedSamples) {
         getChildren().clear();
         if (experiment == null || run == null) {
-            Label empty = new Label("Sonuçları incelemek için simülasyonu çalıştırın veya sağdaki Geçmiş sekmesinden bir çalıştırma seçin.");
+            Label empty = new Label("Sonuçları incelemek için simülasyonu çalıştırın veya üstteki listeden bir çalıştırma seçin.");
             empty.getStyleClass().add("ml-text-muted");
             getChildren().add(empty);
             return;
@@ -137,8 +134,6 @@ public class RunResultPane extends VBox {
 
         try {
             List<RunMetric> metrics = simulationRunService.getMetricsByRun(run.getId());
-            List<RunParameterSnapshot> snapshots = simulationRunService.getSnapshotsByRun(run.getId());
-            List<RunStatusHistory> history = simulationRunService.getStatusHistoryByRun(run.getId());
 
             if (!metrics.isEmpty()) {
                 getChildren().add(buildMetricsRow(metrics));
@@ -189,13 +184,6 @@ public class RunResultPane extends VBox {
                     );
                     getChildren().addAll(posCard, velCard);
                 }
-            }
-
-            if (!snapshots.isEmpty()) {
-                getChildren().add(buildSnapshotsPane(snapshots));
-            }
-            if (!history.isEmpty()) {
-                getChildren().add(buildStatusHistoryPane(history));
             }
         } catch (MotusLabException ex) {
             feedbackHandler.accept(ex.getMessage(), true);
@@ -320,33 +308,6 @@ public class RunResultPane extends VBox {
         axis.setLowerBound(center - half);
         axis.setUpperBound(center + half);
         axis.setTickUnit(Math.max(1e-6, (half * 2.0) / 6.0));
-    }
-
-    private TitledPane buildSnapshotsPane(List<RunParameterSnapshot> snapshots) {
-        VBox box = new VBox(6);
-        for (RunParameterSnapshot s : snapshots) {
-            String unit = (s.getUnit() != null && !s.getUnit().isBlank()) ? " " + s.getUnit() : "";
-            Label lbl = new Label(s.getParameterName() + ": " + s.getValue() + unit);
-            lbl.getStyleClass().add("ml-mono");
-            box.getChildren().add(lbl);
-        }
-        TitledPane pane = new TitledPane("Çalıştırma Parametre Snapshot'ı", box);
-        pane.setExpanded(false);
-        return pane;
-    }
-
-    private TitledPane buildStatusHistoryPane(List<RunStatusHistory> history) {
-        VBox box = new VBox(6);
-        for (RunStatusHistory h : history) {
-            String time = h.getChangedAt() != null ? h.getChangedAt().format(DATE_FMT) : "-";
-            String from = h.getOldStatus() != null ? h.getOldStatus() + " → " : "";
-            Label lbl = new Label(time + "  ·  " + from + h.getNewStatus());
-            lbl.getStyleClass().addAll("ml-mono", "ml-text-secondary");
-            box.getChildren().add(lbl);
-        }
-        TitledPane pane = new TitledPane("Durum Geçmişi", box);
-        pane.setExpanded(false);
-        return pane;
     }
 
     private void handleExportCsv(Experiment experiment, SimulationRun run, List<RunSample> samples) {

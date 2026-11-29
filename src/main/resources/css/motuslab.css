@@ -858,3 +858,49 @@
     -fx-border-color:       -ml-magenta -ml-border transparent -ml-border;
     -fx-border-width:       2 1 0 1;
 }
+
+/* --- IntelliJ Islands Düzeni & Yuvarlatılmış Paneller --- */
+.ml-workbench-root {
+    -fx-background-color:   #EDE6DC;
+}
+
+.ml-island {
+    -fx-background-color:   -ml-surface;
+    -fx-background-radius:  10;
+    -fx-border-color:       -ml-border;
+    -fx-border-width:       1;
+    -fx-border-radius:      10;
+}
+
+.ml-workbench-split > .split-pane-divider {
+    -fx-background-color:   transparent;
+    -fx-padding:            4;
+}
+
+.ml-mode-bar {
+    -fx-background-color:   -ml-bg;
+    -fx-background-radius:  8;
+    -fx-border-color:       -ml-border-subtle;
+    -fx-border-radius:      8;
+    -fx-padding:            3;
+}
+
+.ml-mode-btn {
+    -fx-background-color:   transparent;
+    -fx-background-radius:  6;
+    -fx-text-fill:          -ml-text-secondary;
+    -fx-font-size:          12.5px;
+    -fx-padding:            5 12 5 12;
+    -fx-cursor:             hand;
+}
+
+.ml-mode-btn:hover {
+    -fx-text-fill:          -ml-navy;
+}
+
+.ml-mode-btn:selected {
+    -fx-background-color:   -ml-surface;
+    -fx-text-fill:          -ml-navy;
+    -fx-font-weight:        bold;
+    -fx-effect:             dropshadow(gaussian, rgba(32, 45, 62, 0.08), 4, 0, 0, 1);
+}

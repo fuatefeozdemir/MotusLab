@@ -4,13 +4,14 @@ import com.motuslab.model.Experiment;
 import com.motuslab.model.ExperimentParameter;
 import com.motuslab.model.SimulationRun;
 import com.motuslab.ui.UiHelper;
+import com.motuslab.ui.view.ComparisonView;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
-import javafx.scene.control.ListView;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ProgressIndicator;
@@ -18,13 +19,15 @@ import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.Slider;
 import javafx.scene.control.SplitPane;
-import javafx.scene.control.Tab;
-import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import org.kordamp.ikonli.feather.Feather;
 
@@ -44,26 +47,50 @@ public class ExperimentDetailPane extends BorderPane {
             Runnable onShareExperiment,
             Consumer<Boolean> onToggleArchive,
             Runnable onDeleteExperiment,
-            Runnable onCompareRuns,
-            Consumer<SimulationRun> onSelectRun
+            Runnable onOpenComparison,
+            Consumer<SimulationRun> onSelectRun,
+            Runnable onToggleInspector
     ) {
     }
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
 
     private final RunResultPane runResultPane;
+    private final PlaybackPane playbackPane;
+    private final ComparisonView comparisonView;
     private final Actions actions;
 
-    private final ListView<SimulationRun> runListView = new ListView<>();
+    private final ComboBox<SimulationRun> runSelector = new ComboBox<>();
     private final Label feedbackLabel = new Label();
     private final Label unsavedLabel = new Label("● Kaydedilmemiş değişiklikler");
     private final Map<Integer, TextField> parameterInputs = new LinkedHashMap<>();
 
+    private final ToggleGroup modeGroup = new ToggleGroup();
+    private final ToggleButton chartsModeBtn = new ToggleButton("Grafikler", UiHelper.icon(Feather.TRENDING_UP, 13));
+    private final ToggleButton playbackModeBtn = new ToggleButton("Canlı Sahne", UiHelper.icon(Feather.PLAY_CIRCLE, 13));
+    private final ToggleButton compareModeBtn = new ToggleButton("Karşılaştır", UiHelper.icon(Feather.GIT_MERGE, 13));
+
+    private final StackPane modeContainer = new StackPane();
+    private ScrollPane chartsScroll;
+
+    private SplitPane splitPane;
+    private VBox inspectorPane;
+    private boolean inspectorVisible = true;
+    private double lastInspectorDivider = 0.74;
+
     private Button runSimButton;
     private ProgressIndicator runProgress;
+    private boolean updatingRunSelector = false;
 
-    public ExperimentDetailPane(RunResultPane runResultPane, Actions actions) {
+    public ExperimentDetailPane(
+            RunResultPane runResultPane,
+            PlaybackPane playbackPane,
+            ComparisonView comparisonView,
+            Actions actions
+    ) {
         this.runResultPane = runResultPane;
+        this.playbackPane = playbackPane;
+        this.comparisonView = comparisonView;
         this.actions = actions;
 
         feedbackLabel.setWrapText(true);
@@ -72,45 +99,51 @@ public class ExperimentDetailPane extends BorderPane {
         unsavedLabel.getStyleClass().add("ml-unsaved-indicator");
         setUnsavedVisible(false);
 
-        runListView.setCellFactory(lv -> new ListCell<>() {
-            @Override
-            protected void updateItem(SimulationRun item, boolean empty) {
-                super.updateItem(item, empty);
-                if (empty || item == null) {
-                    setText(null);
-                    setGraphic(null);
-                } else {
-                    String time = item.getCreatedAt() != null ? item.getCreatedAt().format(DATE_FMT) : "-";
+        configureRunSelector();
+        configureModeToggle();
+    }
 
-                    Region dot = new Region();
-                    dot.getStyleClass().addAll("ml-status-dot", statusDotClass(item.getStatus()));
-
-                    Label name = new Label(item.getDisplayName());
-                    name.getStyleClass().add("ml-text-bold");
-
-                    Region sp = new Region();
-                    HBox.setHgrow(sp, Priority.ALWAYS);
-
-                    Label status = new Label(item.getStatus());
-                    status.getStyleClass().addAll("ml-text-muted", "ml-mono");
-
-                    HBox topRow = new HBox(8, dot, name, sp, status);
-                    topRow.setAlignment(Pos.CENTER_LEFT);
-
-                    Label sub = new Label(time + " · @" + item.getTriggeredByUsername());
-                    sub.getStyleClass().addAll("ml-text-muted", "ml-mono");
-                    sub.setPadding(new Insets(0, 0, 0, 16));
-
-                    VBox box = new VBox(3, topRow, sub);
-                    box.setPadding(new Insets(4, 2, 4, 2));
-                    setGraphic(box);
-                }
+    private void configureRunSelector() {
+        runSelector.setPromptText("Çalıştırma seçin");
+        runSelector.setPrefWidth(250);
+        runSelector.setCellFactory(lv -> createRunCell());
+        runSelector.setButtonCell(createRunCell());
+        runSelector.valueProperty().addListener((obs, oldVal, newVal) -> {
+            if (!updatingRunSelector) {
+                actions.onSelectRun().accept(newVal);
             }
         });
+    }
 
-        runListView.getSelectionModel().selectedItemProperty().addListener((obs, oldVal, newVal) ->
-                actions.onSelectRun().accept(newVal)
-        );
+    private void configureModeToggle() {
+        for (ToggleButton btn : List.of(chartsModeBtn, playbackModeBtn, compareModeBtn)) {
+            btn.setToggleGroup(modeGroup);
+            btn.getStyleClass().add("ml-mode-btn");
+            btn.setGraphicTextGap(6);
+            btn.setFocusTraversable(false);
+        }
+        chartsModeBtn.setSelected(true);
+
+        modeGroup.selectedToggleProperty().addListener((obs, oldT, newT) -> {
+            if (newT == null) {
+                if (oldT != null) oldT.setSelected(true);
+                return;
+            }
+            if (newT == chartsModeBtn) {
+                playbackPane.stop();
+                modeContainer.getChildren().setAll(chartsScroll);
+            } else if (newT == playbackModeBtn) {
+                modeContainer.getChildren().setAll(playbackPane);
+            } else if (newT == compareModeBtn) {
+                playbackPane.stop();
+                actions.onOpenComparison().run();
+                modeContainer.getChildren().setAll(comparisonView);
+            }
+        });
+    }
+
+    public void showComparisonMode() {
+        compareModeBtn.setSelected(true);
     }
 
     public void renderEmpty() {
@@ -118,15 +151,7 @@ public class ExperimentDetailPane extends BorderPane {
         parameterInputs.clear();
         clearFeedback();
         setUnsavedVisible(false);
-
-        Label title = new Label("Bir deney seçin");
-        title.getStyleClass().add("ml-section-title");
-        Label sub = new Label("Explorer üzerinden bir deney seçin veya yeni bir simülasyon oluşturun.");
-        sub.getStyleClass().add("ml-text-muted");
-
-        VBox emptyBox = new VBox(10, UiHelper.icon(Feather.SLIDERS, 36, "ml-icon-accent"), title, sub);
-        emptyBox.setAlignment(Pos.CENTER);
-        setCenter(emptyBox);
+        setCenter(null);
     }
 
     public void renderExperiment(Experiment experiment, String permission, List<ExperimentParameter> params) {
@@ -142,7 +167,7 @@ public class ExperimentDetailPane extends BorderPane {
         boolean canEdit = (isOwner || "EDIT".equals(permission)) && !isArchived;
         boolean canRun = (canEdit || "RUN".equals(permission)) && !isArchived;
 
-        // --- Sadeleştirilmiş Başlık ve Aksiyon Barı ---
+        // --- Üst Başlık ve Aksiyon Barı ---
         Label titleLabel = new Label(experiment.getTitle());
         titleLabel.getStyleClass().add("ml-page-title");
 
@@ -160,7 +185,7 @@ public class ExperimentDetailPane extends BorderPane {
         Label ownerMeta = new Label("@" + experiment.getOwnerUsername() + " · " + permission);
         ownerMeta.getStyleClass().addAll("ml-text-muted", "ml-mono");
 
-        VBox titleBlock = new VBox(4, titleRow, ownerMeta);
+        VBox titleBlock = new VBox(3, titleRow, ownerMeta);
         if (experiment.getDescription() != null && !experiment.getDescription().isBlank()) {
             Label descLabel = new Label(experiment.getDescription());
             descLabel.getStyleClass().add("ml-text-secondary");
@@ -195,47 +220,77 @@ public class ExperimentDetailPane extends BorderPane {
         HBox headerBar = new HBox(16, titleBlock, headerSpacer, actionBox);
         headerBar.setAlignment(Pos.TOP_LEFT);
 
-        VBox centerContent = new VBox(16, headerBar, feedbackLabel, runResultPane);
-        centerContent.getStyleClass().add("ml-detail-pane");
+        // --- Mod Seçici + Run Seçici Şeridi ---
+        HBox modeBar = new HBox(4, chartsModeBtn, playbackModeBtn, compareModeBtn);
+        modeBar.getStyleClass().add("ml-mode-bar");
+        modeBar.setAlignment(Pos.CENTER_LEFT);
 
-        ScrollPane centerScroll = new ScrollPane(centerContent);
-        centerScroll.setFitToWidth(true);
-        centerScroll.getStyleClass().add("ml-scroll-pane");
+        Region midSpacer = new Region();
+        HBox.setHgrow(midSpacer, Priority.ALWAYS);
 
-        // --- Sağ Inspector Paneli (Standart Başlık + SplitPane) ---
-        Label inspectorKicker = new Label("INSPECTOR");
-        inspectorKicker.getStyleClass().add("ml-inspector-kicker");
+        Label runLabel = new Label("Çalıştırma:");
+        runLabel.getStyleClass().add("ml-text-muted");
 
-        HBox inspectorHeader = new HBox(inspectorKicker);
-        inspectorHeader.setAlignment(Pos.CENTER_LEFT);
-        inspectorHeader.getStyleClass().add("ml-panel-header");
+        HBox subToolbar = new HBox(10, modeBar, midSpacer, runLabel, runSelector);
+        subToolbar.setAlignment(Pos.CENTER_LEFT);
 
-        VBox paramsTabContent = buildParamsInspector(params, canEdit);
-        VBox runsTabContent = buildRunsInspector();
+        VBox topSection = new VBox(10, headerBar, subToolbar, feedbackLabel);
+        topSection.setPadding(new Insets(16, 20, 10, 20));
 
-        Tab paramsTab = new Tab("Parametreler", paramsTabContent);
-        paramsTab.setGraphic(UiHelper.icon(Feather.SLIDERS, 13));
+        // --- Grafikler İçeriği ---
+        VBox chartsWrap = new VBox(runResultPane);
+        chartsWrap.setPadding(new Insets(6, 20, 20, 20));
 
-        Tab runsTab = new Tab("Geçmiş", runsTabContent);
-        runsTab.setGraphic(UiHelper.icon(Feather.CLOCK, 13));
+        chartsScroll = new ScrollPane(chartsWrap);
+        chartsScroll.setFitToWidth(true);
+        chartsScroll.getStyleClass().add("ml-scroll-pane");
 
-        TabPane inspectorTabs = new TabPane(paramsTab, runsTab);
-        inspectorTabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
-        inspectorTabs.getStyleClass().add("ml-tabs");
-        VBox.setVgrow(inspectorTabs, Priority.ALWAYS);
+        chartsModeBtn.setSelected(true);
+        modeContainer.getChildren().setAll(chartsScroll);
+        VBox.setVgrow(modeContainer, Priority.ALWAYS);
 
-        VBox inspectorPane = new VBox(inspectorHeader, inspectorTabs);
-        inspectorPane.getStyleClass().add("ml-inspector");
-        inspectorPane.setMinWidth(240);
-        inspectorPane.setPrefWidth(310);
-        inspectorPane.setMaxWidth(440);
+        VBox mainArea = new VBox(topSection, modeContainer);
+        mainArea.getStyleClass().add("ml-island");
 
-        SplitPane split = new SplitPane(centerScroll, inspectorPane);
-        split.getStyleClass().add("ml-workbench-split");
+        // --- Sağ Inspector (Sadece Parametreler) ---
+        inspectorPane = buildParamsInspector(params, canEdit);
+
+        splitPane = new SplitPane();
+        splitPane.getStyleClass().add("ml-workbench-split");
         SplitPane.setResizableWithParent(inspectorPane, false);
-        split.setDividerPositions(0.74);
 
-        setCenter(split);
+        if (inspectorVisible) {
+            splitPane.getItems().setAll(mainArea, inspectorPane);
+            splitPane.setDividerPositions(lastInspectorDivider);
+        } else {
+            splitPane.getItems().setAll(mainArea);
+        }
+
+        setCenter(splitPane);
+    }
+
+    public boolean toggleInspector() {
+        if (splitPane == null || inspectorPane == null) {
+            inspectorVisible = !inspectorVisible;
+            return inspectorVisible;
+        }
+        if (inspectorVisible) {
+            double[] pos = splitPane.getDividerPositions();
+            if (pos.length > 0) {
+                lastInspectorDivider = pos[0];
+            }
+            splitPane.getItems().remove(inspectorPane);
+            inspectorVisible = false;
+        } else {
+            splitPane.getItems().add(inspectorPane);
+            splitPane.setDividerPositions(lastInspectorDivider);
+            inspectorVisible = true;
+        }
+        return inspectorVisible;
+    }
+
+    public boolean isInspectorVisible() {
+        return inspectorVisible;
     }
 
     public void markParametersSaved() {
@@ -245,13 +300,6 @@ public class ExperimentDetailPane extends BorderPane {
     private void setUnsavedVisible(boolean visible) {
         unsavedLabel.setVisible(visible);
         unsavedLabel.setManaged(visible);
-    }
-
-    private static String statusDotClass(String status) {
-        if ("COMPLETED".equals(status)) return "ml-dot-completed";
-        if ("FAILED".equals(status)) return "ml-dot-failed";
-        if ("RUNNING".equals(status)) return "ml-dot-running";
-        return "ml-dot-created";
     }
 
     private MenuButton buildMoreMenu(boolean canEdit, boolean isOwner, boolean isArchived) {
@@ -287,6 +335,22 @@ public class ExperimentDetailPane extends BorderPane {
     }
 
     private VBox buildParamsInspector(List<ExperimentParameter> params, boolean canEdit) {
+        Label kicker = new Label("PARAMETRELER");
+        kicker.getStyleClass().add("ml-inspector-kicker");
+
+        Region spHeader = new Region();
+        HBox.setHgrow(spHeader, Priority.ALWAYS);
+
+        Button closeBtn = new Button("", UiHelper.icon(Feather.X, 14));
+        closeBtn.getStyleClass().add("ml-icon-btn");
+        closeBtn.setFocusTraversable(false);
+        closeBtn.setTooltip(new Tooltip("Paneli Gizle (Ctrl+I)"));
+        closeBtn.setOnAction(e -> actions.onToggleInspector().run());
+
+        HBox header = new HBox(8, kicker, spHeader, closeBtn);
+        header.setAlignment(Pos.CENTER_LEFT);
+        header.getStyleClass().add("ml-panel-header");
+
         VBox listBox = new VBox(12);
         listBox.setPadding(new Insets(12, 10, 12, 10));
 
@@ -372,7 +436,12 @@ public class ExperimentDetailPane extends BorderPane {
         paramScroll.getStyleClass().add("ml-scroll-pane");
         VBox.setVgrow(paramScroll, Priority.ALWAYS);
 
-        VBox wrapper = new VBox(8, paramScroll);
+        VBox pane = new VBox(header, paramScroll);
+        pane.getStyleClass().addAll("ml-island", "ml-inspector");
+        pane.setMinWidth(240);
+        pane.setPrefWidth(300);
+        pane.setMaxWidth(420);
+
         if (canEdit) {
             Button saveBtn = new Button("Parametreleri Kaydet", UiHelper.icon(Feather.SAVE, 14));
             saveBtn.getStyleClass().add("ml-btn-secondary");
@@ -381,41 +450,30 @@ public class ExperimentDetailPane extends BorderPane {
             saveBtn.setOnAction(e -> actions.onSaveParameters().run());
 
             VBox footer = new VBox(6, unsavedLabel, saveBtn);
-            footer.setPadding(new Insets(0, 10, 10, 10));
-            wrapper.getChildren().add(footer);
+            footer.setPadding(new Insets(8, 10, 10, 10));
+            pane.getChildren().add(footer);
         }
-        return wrapper;
-    }
-
-    private VBox buildRunsInspector() {
-        Button compareBtn = new Button("Çalıştırmaları Karşılaştır", UiHelper.icon(Feather.GIT_MERGE, 14));
-        compareBtn.getStyleClass().add("ml-btn-secondary");
-        compareBtn.setGraphicTextGap(6);
-        compareBtn.setMaxWidth(Double.MAX_VALUE);
-        compareBtn.setOnAction(e -> actions.onCompareRuns().run());
-
-        VBox.setVgrow(runListView, Priority.ALWAYS);
-        VBox wrapper = new VBox(10, compareBtn, runListView);
-        wrapper.setPadding(new Insets(10));
-        return wrapper;
+        return pane;
     }
 
     public void setRuns(List<SimulationRun> runs, Integer selectRunId) {
-        runListView.setItems(FXCollections.observableArrayList(runs));
-        if (selectRunId != null) {
-            runs.stream()
-                    .filter(r -> r.getId() == selectRunId)
-                    .findFirst()
-                    .ifPresent(r -> runListView.getSelectionModel().select(r));
-        } else if (!runs.isEmpty()) {
-            runListView.getSelectionModel().selectFirst();
-        } else {
-            runListView.getSelectionModel().clearSelection();
-        }
-    }
+        updatingRunSelector = true;
+        runSelector.setItems(FXCollections.observableArrayList(runs));
 
-    public List<SimulationRun> getRuns() {
-        return List.copyOf(runListView.getItems());
+        SimulationRun target = null;
+        if (selectRunId != null) {
+            target = runs.stream().filter(r -> r.getId() == selectRunId).findFirst().orElse(null);
+        } else if (!runs.isEmpty()) {
+            target = runs.getFirst();
+        }
+
+        if (target != null) {
+            runSelector.getSelectionModel().select(target);
+        } else {
+            runSelector.getSelectionModel().clearSelection();
+        }
+        updatingRunSelector = false;
+        actions.onSelectRun().accept(target);
     }
 
     public Map<Integer, Double> readParameterValues() {
@@ -444,6 +502,21 @@ public class ExperimentDetailPane extends BorderPane {
 
     public void clearFeedback() {
         UiHelper.clearFeedback(feedbackLabel);
+    }
+
+    private static ListCell<SimulationRun> createRunCell() {
+        return new ListCell<>() {
+            @Override
+            protected void updateItem(SimulationRun item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setText(null);
+                } else {
+                    String time = item.getCreatedAt() != null ? item.getCreatedAt().format(DATE_FMT) : "-";
+                    setText(item.getDisplayName() + " · " + item.getStatus() + " (" + time + ")");
+                }
+            }
+        };
     }
 
     private static String formatSliderValue(double value, double min, double max) {

@@ -3,7 +3,9 @@ package com.motuslab.ui.view;
 import com.motuslab.exception.MotusLabException;
 import com.motuslab.model.Experiment;
 import com.motuslab.model.ExperimentParameter;
+import com.motuslab.model.RunParameterSnapshot;
 import com.motuslab.model.RunSample;
+import com.motuslab.model.RunStatusHistory;
 import com.motuslab.model.SimulationRun;
 import com.motuslab.model.User;
 import com.motuslab.service.AdminService;
@@ -21,16 +23,19 @@ import com.motuslab.ui.component.RunResultPane;
 import com.motuslab.ui.component.StatusBar;
 import com.motuslab.ui.dialog.EditExperimentDialog;
 import com.motuslab.ui.dialog.NewExperimentDialog;
+import com.motuslab.ui.dialog.ProfileAdminDialog;
 import com.motuslab.ui.dialog.ShareExperimentDialog;
+import javafx.collections.ListChangeListener;
 import javafx.concurrent.Task;
+import javafx.geometry.Insets;
 import javafx.geometry.Orientation;
-import javafx.scene.Node;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.StackPane;
 import org.kordamp.ikonli.feather.Feather;
 
 import java.util.List;
@@ -38,9 +43,12 @@ import java.util.Map;
 
 public class DashboardView extends BorderPane {
 
+    private final User currentUser;
     private final ExperimentService experimentService;
     private final SimulationRunService simulationRunService;
     private final ExperimentMemberService memberService;
+    private final AdminService adminService = new AdminService();
+    private final Runnable onLogout;
 
     private final ActivityBar activityBar;
     private final ExplorerPane explorerPane;
@@ -49,23 +57,19 @@ public class DashboardView extends BorderPane {
 
     private final SplitPane mainSplitPane = new SplitPane();
     private final SplitPane centerSplitPane = new SplitPane();
+    private final StackPane editorStack = new StackPane();
     private final TabPane workspaceTabs = new TabPane();
 
     private final OverviewView overviewView;
     private final ComparisonView comparisonView;
-    private final ProfileAdminView profileAdminView;
     private final ExperimentDetailPane detailPane;
     private final RunResultPane runResultPane;
     private final PlaybackPane playbackPane = new PlaybackPane();
 
-    private Tab overviewTab;
-    private Tab comparisonTab;
-    private Tab managementTab;
     private Tab detailTab;
-    private Tab playbackTab;
 
     private boolean explorerVisible = true;
-    private double lastExplorerDivider = 0.19;
+    private double lastExplorerDivider = 0.20;
 
     private boolean drawerVisible = false;
     private double lastDrawerDivider = 0.72;
@@ -80,9 +84,13 @@ public class DashboardView extends BorderPane {
             ExperimentMemberService memberService,
             Runnable onLogout
     ) {
+        this.currentUser = currentUser;
         this.experimentService = experimentService;
         this.simulationRunService = simulationRunService;
         this.memberService = memberService;
+        this.onLogout = onLogout;
+
+        getStyleClass().add("ml-workbench-root");
 
         this.activityBar = new ActivityBar(currentUser, this::handleActivitySelect);
         this.bottomDrawer = new BottomDrawer(this::toggleBottomDrawer);
@@ -101,12 +109,13 @@ public class DashboardView extends BorderPane {
         this.overviewView = new OverviewView(
                 currentUser,
                 this::handleNewExperiment,
-                this::openComparisonTab,
+                this::openDefaultComparison,
                 this::openExperimentWorkspace
         );
 
+        this.overviewView.getStyleClass().add("ml-island");
+
         this.comparisonView = new ComparisonView(simulationRunService);
-        this.profileAdminView = new ProfileAdminView(currentUser, new AdminService(), onLogout);
 
         this.runResultPane = new RunResultPane(
                 simulationRunService,
@@ -126,37 +135,40 @@ public class DashboardView extends BorderPane {
                 () -> handleShareExperiment(selectedExperiment),
                 archive -> handleToggleArchive(selectedExperiment, archive),
                 () -> handleDeleteExperiment(selectedExperiment),
-                this::openComparisonTab,
-                this::handleRunSelected
+                () -> comparisonView.setExperiments(cachedExperiments, selectedExperiment),
+                this::handleRunSelected,
+                this::toggleInspector
         );
-        this.detailPane = new ExperimentDetailPane(runResultPane, actions);
+        this.detailPane = new ExperimentDetailPane(runResultPane, playbackPane, comparisonView, actions);
 
         workspaceTabs.getStyleClass().add("ml-workbench-tabs");
-        workspaceTabs.setTabClosingPolicy(TabPane.TabClosingPolicy.SELECTED_TAB);
-        workspaceTabs.getSelectionModel().selectedItemProperty().addListener((obs, oldTab, newTab) ->
-                syncActivityAndStatus(newTab)
-        );
+        workspaceTabs.setTabClosingPolicy(TabPane.TabClosingPolicy.ALL_TABS);
+        workspaceTabs.getTabs().addListener((ListChangeListener<Tab>) change -> syncEmptyState());
+
+        editorStack.getChildren().setAll(overviewView, workspaceTabs);
+        syncEmptyState();
 
         centerSplitPane.setOrientation(Orientation.VERTICAL);
         centerSplitPane.getStyleClass().add("ml-workbench-split");
-        centerSplitPane.getItems().add(workspaceTabs);
+        centerSplitPane.getItems().add(editorStack);
         SplitPane.setResizableWithParent(bottomDrawer, false);
 
         SplitPane.setResizableWithParent(explorerPane, false);
         mainSplitPane.getStyleClass().add("ml-workbench-split");
         mainSplitPane.getItems().addAll(explorerPane, centerSplitPane);
         mainSplitPane.setDividerPositions(lastExplorerDivider);
+        BorderPane.setMargin(mainSplitPane, new Insets(8));
 
         setLeft(activityBar);
         setCenter(mainSplitPane);
         setBottom(statusBar);
 
         activityBar.setExplorerOpen(true);
+        activityBar.setInspectorOpen(true);
         activityBar.setDrawerOpen(false);
-        bottomDrawer.log("MotusLab çalışma alanı hazır.", false);
 
         refreshExperiments();
-        openOverviewTab();
+        statusBar.setContext("Hazır", cachedExperiments.size() + " deney");
 
         sceneProperty().addListener((obs, oldScene, newScene) -> {
             if (newScene != null) {
@@ -165,14 +177,23 @@ public class DashboardView extends BorderPane {
         });
     }
 
+    private void syncEmptyState() {
+        boolean hasTabs = !workspaceTabs.getTabs().isEmpty();
+        workspaceTabs.setVisible(hasTabs);
+        workspaceTabs.setManaged(hasTabs);
+        overviewView.setVisible(!hasTabs);
+        overviewView.setManaged(!hasTabs);
+        if (!hasTabs) {
+            statusBar.setContext("Hazır", cachedExperiments.size() + " deney");
+        }
+    }
+
     private void handleActivitySelect(ActivityBar.Item item) {
         switch (item) {
-            case MANAGEMENT -> openManagementTab();
-            case OVERVIEW -> openOverviewTab();
-            case COMPARISON -> openComparisonTab();
-            case PLAYBACK -> openPlaybackTab();
             case EXPLORER -> toggleExplorer();
+            case INSPECTOR -> toggleInspector();
             case DRAWER -> toggleBottomDrawer();
+            case MANAGEMENT -> ProfileAdminDialog.show(currentUser, adminService, onLogout);
         }
     }
 
@@ -192,6 +213,11 @@ public class DashboardView extends BorderPane {
         activityBar.setExplorerOpen(explorerVisible);
     }
 
+    private void toggleInspector() {
+        boolean open = detailPane.toggleInspector();
+        activityBar.setInspectorOpen(open);
+    }
+
     private void toggleBottomDrawer() {
         if (drawerVisible) {
             double[] positions = centerSplitPane.getDividerPositions();
@@ -206,43 +232,6 @@ public class DashboardView extends BorderPane {
             drawerVisible = true;
         }
         activityBar.setDrawerOpen(drawerVisible);
-    }
-
-    private Tab openOrSelectTab(Tab existing, String title, Feather icon, Node content, boolean closable, Runnable onClosed) {
-        if (existing != null && workspaceTabs.getTabs().contains(existing)) {
-            workspaceTabs.getSelectionModel().select(existing);
-            return existing;
-        }
-        Tab tab = new Tab(title, content);
-        tab.setGraphic(UiHelper.icon(icon, 13));
-        tab.setClosable(closable);
-        if (onClosed != null) {
-            tab.setOnClosed(e -> onClosed.run());
-        }
-        workspaceTabs.getTabs().add(tab);
-        workspaceTabs.getSelectionModel().select(tab);
-        return tab;
-    }
-
-    private void openOverviewTab() {
-        overviewTab = openOrSelectTab(overviewTab, "Genel Bakış", Feather.HOME, overviewView, false, null);
-    }
-
-    private void openPlaybackTab() {
-        playbackTab = openOrSelectTab(playbackTab, "Canlı Sahne", Feather.PLAY_CIRCLE, playbackPane, true, () -> {
-            playbackPane.stop();
-            playbackTab = null;
-        });
-    }
-
-    private void openComparisonTab() {
-        comparisonView.setExperiments(cachedExperiments, selectedExperiment);
-        comparisonTab = openOrSelectTab(comparisonTab, "Karşılaştırma", Feather.GIT_MERGE, comparisonView, true, () -> comparisonTab = null);
-    }
-
-    private void openManagementTab() {
-        profileAdminView.refresh();
-        managementTab = openOrSelectTab(managementTab, "Profil / Yönetim", Feather.USER, profileAdminView, true, () -> managementTab = null);
     }
 
     private void openExperimentWorkspace(Experiment experiment) {
@@ -266,44 +255,20 @@ public class DashboardView extends BorderPane {
             detailTab.setText(experiment.getTitle());
             workspaceTabs.getSelectionModel().select(detailTab);
         } else {
-            detailTab = openOrSelectTab(
-                    null,
-                    experiment.getTitle(),
-                    Feather.SLIDERS,
-                    detailPane,
-                    true,
-                    () -> {
-                        detailTab = null;
-                        selectedExperiment = null;
-                        bottomDrawer.setSamples(List.of());
-                        playbackPane.load(null, null, List.of());
-                    }
-            );
+            detailTab = new Tab(experiment.getTitle(), detailPane);
+            detailTab.setGraphic(UiHelper.icon(Feather.SLIDERS, 13));
+            detailTab.setClosable(true);
+            detailTab.setOnClosed(e -> {
+                playbackPane.stop();
+                detailTab = null;
+                selectedExperiment = null;
+                bottomDrawer.clear();
+                playbackPane.load(null, null, List.of());
+            });
+            workspaceTabs.getTabs().add(detailTab);
+            workspaceTabs.getSelectionModel().select(detailTab);
         }
         statusBar.setContext(experiment.getSimulationTypeCode(), experiment.getTitle());
-    }
-
-    private void syncActivityAndStatus(Tab tab) {
-        if (tab == null) {
-            statusBar.clearContext();
-            return;
-        }
-        if (tab == overviewTab) {
-            activityBar.setActive(ActivityBar.Item.OVERVIEW);
-            statusBar.setContext("Genel Bakış", cachedExperiments.size() + " deney");
-        } else if (tab == playbackTab) {
-            activityBar.setActive(ActivityBar.Item.PLAYBACK);
-            statusBar.setContext("Canlı Sahne", selectedExperiment != null ? selectedExperiment.getTitle() : "");
-        } else if (tab == comparisonTab) {
-            activityBar.setActive(ActivityBar.Item.COMPARISON);
-            statusBar.setContext("Karşılaştırma", "");
-        } else if (tab == managementTab) {
-            activityBar.setActive(ActivityBar.Item.MANAGEMENT);
-            statusBar.setContext("Profil / Yönetim", "");
-        } else if (tab == detailTab && selectedExperiment != null) {
-            activityBar.setActive(null);
-            statusBar.setContext(selectedExperiment.getSimulationTypeCode(), selectedExperiment.getTitle());
-        }
     }
 
     private void handleRunSelected(SimulationRun run) {
@@ -312,32 +277,37 @@ public class DashboardView extends BorderPane {
         }
         if (run == null) {
             runResultPane.render(selectedExperiment, null, List.of());
-            bottomDrawer.setSamples(List.of());
+            bottomDrawer.clear();
             playbackPane.load(selectedExperiment, null, List.of());
             statusBar.setContext(selectedExperiment.getSimulationTypeCode(), selectedExperiment.getTitle());
             return;
         }
 
         List<RunSample> samples = List.of();
-        if ("COMPLETED".equals(run.getStatus())) {
-            try {
+        List<RunParameterSnapshot> snapshots = List.of();
+        List<RunStatusHistory> history = List.of();
+
+        try {
+            snapshots = simulationRunService.getSnapshotsByRun(run.getId());
+            history = simulationRunService.getStatusHistoryByRun(run.getId());
+            if ("COMPLETED".equals(run.getStatus())) {
                 samples = simulationRunService.getSamplesByRun(run.getId());
                 statusBar.setContext(
                         selectedExperiment.getSimulationTypeCode(),
                         selectedExperiment.getTitle() + " · " + run.getDisplayName() + " · " + samples.size() + " örnek"
                 );
-            } catch (MotusLabException ex) {
-                bottomDrawer.log("Örnekler yüklenemedi: " + ex.getMessage(), true);
+            } else {
+                statusBar.setContext(
+                        selectedExperiment.getSimulationTypeCode(),
+                        selectedExperiment.getTitle() + " · " + run.getDisplayName() + " (" + run.getStatus() + ")"
+                );
             }
-        } else {
-            statusBar.setContext(
-                    selectedExperiment.getSimulationTypeCode(),
-                    selectedExperiment.getTitle() + " · " + run.getDisplayName() + " (" + run.getStatus() + ")"
-            );
+        } catch (MotusLabException ex) {
+            detailPane.showFeedback("Çalıştırma verileri yüklenemedi: " + ex.getMessage(), true);
         }
 
         runResultPane.render(selectedExperiment, run, samples);
-        bottomDrawer.setSamples(samples);
+        bottomDrawer.setRunData(samples, snapshots, history);
         playbackPane.load(selectedExperiment, run, samples);
     }
 
@@ -376,7 +346,6 @@ public class DashboardView extends BorderPane {
 
     private void handleNewExperiment() {
         NewExperimentDialog.show(experimentService).ifPresent(created -> {
-            bottomDrawer.log("Yeni deney oluşturuldu: " + created.getTitle(), false);
             refreshExperiments();
             openExperimentWorkspace(created);
         });
@@ -386,9 +355,6 @@ public class DashboardView extends BorderPane {
         try {
             List<SimulationRun> runs = simulationRunService.getRunsByExperiment(experimentId);
             detailPane.setRuns(runs, selectRunId);
-            if (runs.isEmpty()) {
-                handleRunSelected(null);
-            }
         } catch (MotusLabException ex) {
             detailPane.showFeedback(ex.getMessage(), true);
         }
@@ -403,13 +369,11 @@ public class DashboardView extends BorderPane {
         }
 
         int targetExperimentId = selectedExperiment.getId();
-        String expTitle = selectedExperiment.getTitle();
         long startNs = System.nanoTime();
 
         detailPane.setRunningState(true);
         detailPane.clearFeedback();
         statusBar.setContext(selectedExperiment.getSimulationTypeCode(), "Simülasyon çalıştırılıyor...");
-        bottomDrawer.log("Simülasyon başlatıldı: " + expTitle, false);
 
         Task<SimulationRun> task = new Task<>() {
             @Override
@@ -422,7 +386,6 @@ public class DashboardView extends BorderPane {
             long elapsedMs = (System.nanoTime() - startNs) / 1_000_000L;
             SimulationRun run = task.getValue();
             statusBar.setLastDuration(elapsedMs);
-            bottomDrawer.log("Tamamlandı: " + expTitle + " (" + run.getDisplayName() + ") — " + elapsedMs + " ms", false);
             refreshExperiments();
             if (selectedExperiment != null && selectedExperiment.getId() == targetExperimentId) {
                 detailPane.setRunningState(false);
@@ -434,7 +397,6 @@ public class DashboardView extends BorderPane {
         task.setOnFailed(e -> {
             Throwable ex = task.getException();
             String msg = ex != null && ex.getMessage() != null ? ex.getMessage() : "Simülasyon çalıştırılamadı.";
-            bottomDrawer.log("Hata (" + expTitle + "): " + msg, true);
             if (selectedExperiment != null && selectedExperiment.getId() == targetExperimentId) {
                 detailPane.setRunningState(false);
                 detailPane.showFeedback(msg, true);
@@ -450,7 +412,6 @@ public class DashboardView extends BorderPane {
     private void handleSaveParameters() {
         if (saveParametersSilently()) {
             detailPane.showFeedback("Parametreler kaydedildi.", false);
-            bottomDrawer.log("Parametreler kaydedildi: " + selectedExperiment.getTitle(), false);
         }
     }
 
@@ -509,7 +470,6 @@ public class DashboardView extends BorderPane {
         try {
             int expId = target.getId();
             experimentService.setExperimentArchived(expId, archive);
-            bottomDrawer.log((archive ? "Arşivlendi: " : "Arşivden çıkarıldı: ") + target.getTitle(), false);
             refreshExperiments();
             if (selectedExperiment != null && selectedExperiment.getId() == expId) {
                 cachedExperiments.stream()
@@ -539,16 +499,14 @@ public class DashboardView extends BorderPane {
             try {
                 int expId = target.getId();
                 experimentService.deleteExperiment(expId);
-                bottomDrawer.log("Deney silindi: " + target.getTitle(), false);
                 if (selectedExperiment != null && selectedExperiment.getId() == expId) {
                     selectedExperiment = null;
-                    bottomDrawer.setSamples(List.of());
+                    bottomDrawer.clear();
                     playbackPane.load(null, null, List.of());
                     if (detailTab != null) {
                         workspaceTabs.getTabs().remove(detailTab);
                         detailTab = null;
                     }
-                    openOverviewTab();
                 }
                 refreshExperiments();
             } catch (MotusLabException ex) {
@@ -559,7 +517,6 @@ public class DashboardView extends BorderPane {
 
     private void showFeedback(String message, boolean isError) {
         detailPane.showFeedback(message, isError);
-        bottomDrawer.log(message, isError);
     }
 
     private void handleShortcut(KeyEvent e) {
@@ -583,6 +540,9 @@ public class DashboardView extends BorderPane {
         } else if (e.isControlDown() && e.getCode() == KeyCode.B) {
             toggleExplorer();
             e.consume();
+        } else if (e.isControlDown() && e.getCode() == KeyCode.I) {
+            toggleInspector();
+            e.consume();
         } else if (e.isControlDown() && e.getCode() == KeyCode.J) {
             toggleBottomDrawer();
             e.consume();
@@ -595,6 +555,13 @@ public class DashboardView extends BorderPane {
                 }
             }
             e.consume();
+        }
+    }
+
+    private void openDefaultComparison() {
+        if (!cachedExperiments.isEmpty()) {
+            openExperimentWorkspace(cachedExperiments.getFirst());
+            detailPane.showComparisonMode();
         }
     }
 }
