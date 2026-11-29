@@ -743,3 +743,75 @@
     -fx-font-size:          12.5px;
     -fx-text-fill:          -ml-text-primary;
 }
+
+/* --- Alt Çekmece (Veri Tablosu & Konsol) --- */
+.ml-bottom-drawer {
+    -fx-background-color:   -ml-surface;
+}
+
+.ml-drawer-header {
+    -fx-background-color:   -ml-surface-elevated;
+    -fx-border-color:       transparent transparent -ml-border-subtle transparent;
+    -fx-border-width:       0 0 1 0;
+    -fx-padding:            4 10 4 12;
+}
+
+.ml-drawer-tabs .tab-header-area .tab-header-background {
+    -fx-background-color:   -ml-surface-elevated;
+}
+
+.ml-drawer-tabs .tab {
+    -fx-background-color:   transparent;
+    -fx-padding:            4 12 4 12;
+    -fx-cursor:             hand;
+}
+
+.ml-drawer-tabs .tab:selected {
+    -fx-border-color:       transparent transparent -ml-magenta transparent;
+    -fx-border-width:       0 0 2 0;
+}
+
+.ml-drawer-tabs .tab:selected .tab-label {
+    -fx-text-fill:          -ml-navy;
+    -fx-font-weight:        bold;
+}
+
+.ml-data-table {
+    -fx-background-color:   -ml-surface;
+    -fx-border-color:       transparent;
+    -fx-font-family:        "JetBrains Mono", monospace;
+    -fx-font-size:          12px;
+}
+
+.ml-console-list {
+    -fx-background-color:   -ml-surface;
+    -fx-border-color:       transparent;
+    -fx-font-family:        "JetBrains Mono", monospace;
+    -fx-font-size:          12px;
+}
+
+.ml-console-error {
+    -fx-text-fill:          -ml-danger;
+    -fx-font-weight:        bold;
+}
+
+.ml-status-btn {
+    -fx-background-color:   transparent;
+    -fx-text-fill:          -ml-text-secondary;
+    -fx-font-family:        "JetBrains Mono", monospace;
+    -fx-font-size:          11px;
+    -fx-padding:            2 8 2 8;
+    -fx-background-radius:  4;
+    -fx-cursor:             hand;
+}
+
+.ml-status-btn:hover {
+    -fx-background-color:   -ml-hover;
+    -fx-text-fill:          -ml-navy;
+}
+
+.ml-status-btn-active {
+    -fx-background-color:   rgba(215, 16, 97, 0.10);
+    -fx-text-fill:          -ml-magenta;
+    -fx-font-weight:        bold;
+}
