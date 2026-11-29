@@ -11,6 +11,7 @@ import javafx.concurrent.Task;
 import javafx.collections.FXCollections;
 import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
+import javafx.geometry.VPos;
 import javafx.scene.Node;
 import javafx.scene.chart.LineChart;
 import javafx.scene.chart.NumberAxis;
@@ -40,6 +41,7 @@ import java.util.function.ToDoubleFunction;
 public class ComparisonView extends ScrollPane {
 
     private static final int MAX_CHART_POINTS = 500;
+    private static final double SELECTOR_WIDTH = 180;
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
 
     private final SimulationRunService simulationRunService;
@@ -67,31 +69,26 @@ public class ComparisonView extends ScrollPane {
 
         Label subtitle = new Label("Aynı deneye ait iki tamamlanmış çalıştırmanın yörünge, hız ve metrik farklarını inceleyin.");
         subtitle.getStyleClass().add("ml-text-secondary");
+        subtitle.setWrapText(true);
 
         // --- 1. Üst Seçim Alanı (Deney + Yan Yana Run A / Run B) ---
-        experimentBox.setMaxWidth(Double.MAX_VALUE);
         experimentBox.setCellFactory(lv -> createExperimentCell());
         experimentBox.setButtonCell(createExperimentCell());
         experimentBox.valueProperty().addListener((obs, o, n) -> loadRunsForExperiment(n));
 
-        VBox expGroup = new VBox(5, metaLabel("DENEY"), experimentBox);
-        HBox.setHgrow(expGroup, Priority.ALWAYS);
+        VBox expGroup = selectorGroup(metaLabel("DENEY"), experimentBox);
 
         Region dotA = new Region();
         dotA.getStyleClass().add("ml-series-dot-a");
         HBox labelA = new HBox(6, dotA, metaLabel("RUN A (REFERANS)"));
         labelA.setAlignment(Pos.CENTER_LEFT);
-        runABox.setMaxWidth(Double.MAX_VALUE);
-        VBox runAGroup = new VBox(5, labelA, runABox);
-        HBox.setHgrow(runAGroup, Priority.ALWAYS);
+        VBox runAGroup = selectorGroup(labelA, runABox);
 
         Region dotB = new Region();
         dotB.getStyleClass().add("ml-series-dot-b");
         HBox labelB = new HBox(6, dotB, metaLabel("RUN B (KARŞILAŞTIRILAN)"));
         labelB.setAlignment(Pos.CENTER_LEFT);
-        runBBox.setMaxWidth(Double.MAX_VALUE);
-        VBox runBGroup = new VBox(5, labelB, runBBox);
-        HBox.setHgrow(runBGroup, Priority.ALWAYS);
+        VBox runBGroup = selectorGroup(labelB, runBBox);
 
         Button compareBtn = new Button("Karşılaştır", UiHelper.icon(Feather.GIT_MERGE, 14, "ml-icon-light"));
         compareBtn.getStyleClass().add("ml-btn-primary");
@@ -101,8 +98,8 @@ public class ComparisonView extends ScrollPane {
         runABox.valueProperty().addListener((obs, oldRun, newRun) -> clearResult());
         runBBox.valueProperty().addListener((obs, oldRun, newRun) -> clearResult());
 
-        HBox selectorRow = new HBox(14, expGroup, runAGroup, runBGroup, compareBtn);
-        selectorRow.setAlignment(Pos.BOTTOM_LEFT);
+        FlowPane selectorRow = new FlowPane(14, 10, expGroup, runAGroup, runBGroup, compareBtn);
+        selectorRow.setRowValignment(VPos.BOTTOM);
 
         feedbackLabel.setWrapText(true);
         UiHelper.clearFeedback(feedbackLabel);
@@ -113,6 +110,13 @@ public class ComparisonView extends ScrollPane {
         VBox content = new VBox(20, new VBox(4, title, subtitle), selectorCard, resultBox);
         content.getStyleClass().add("ml-detail-pane");
         setContent(content);
+    }
+
+    private static VBox selectorGroup(Node label, ComboBox<?> selector) {
+        selector.setMinWidth(0);
+        selector.setPrefWidth(SELECTOR_WIDTH);
+        selector.setMaxWidth(Double.MAX_VALUE);
+        return new VBox(5, label, selector);
     }
 
     public void setExperiments(List<Experiment> experiments, Experiment preselect) {

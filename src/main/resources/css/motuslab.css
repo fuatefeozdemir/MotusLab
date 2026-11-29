@@ -108,7 +108,6 @@
 /* --- Kartlar --- */
 .ml-card,
 .ml-metric-card,
-.ml-exp-card,
 .ml-kpi-card,
 .ml-kpi-card-primary,
 .ml-chart-card,
@@ -126,15 +125,6 @@
 .ml-kpi-card-primary  { -fx-padding: 20 24 20 24; }
 .ml-chart-card        { -fx-padding: 16 18 14 18; }
 
-.ml-exp-card {
-    -fx-padding:            18;
-    -fx-cursor:             hand;
-}
-
-.ml-exp-card:hover {
-    -fx-border-color:       -ml-navy;
-}
-
 .ml-auth-card {
     -fx-background-color:   rgba(255, 255, 255, 0.92);
     -fx-border-color:       -ml-border;
@@ -143,15 +133,6 @@
     -fx-background-radius:  14;
     -fx-padding:            32;
     -fx-effect:             dropshadow(gaussian, rgba(32, 45, 62, 0.10), 24, 0, 0, 8);
-}
-
-.ml-info-box {
-    -fx-background-color:   -ml-surface;
-    -fx-border-color:       -ml-border-subtle;
-    -fx-border-width:       1;
-    -fx-border-radius:      8;
-    -fx-background-radius:  8;
-    -fx-padding:            14;
 }
 
 /* --- Tipografi --- */
@@ -199,9 +180,7 @@
     -fx-font-size:          12px;
 }
 
-.ml-breadcrumb,
 .ml-editorial-kicker,
-.ml-nav-section-label,
 .ml-inspector-kicker,
 .ml-card-meta-label {
     -fx-font-family:        "JetBrains Mono", monospace;
@@ -209,17 +188,13 @@
     -fx-text-fill:          -ml-text-muted;
 }
 
-.ml-breadcrumb,
-.ml-editorial-kicker  { -fx-font-size: 11px; }
-.ml-nav-section-label { -fx-font-size: 10.5px; -fx-padding: 8 12 4 12; }
+.ml-editorial-kicker { -fx-font-size: 11px; }
 .ml-inspector-kicker  { -fx-font-size: 10.5px; -fx-padding: 0 0 6 2; }
 .ml-card-meta-label   { -fx-font-size: 10px; }
 
 /* --- Rozetler --- */
 .ml-badge,
-.ml-badge-accent,
-.ml-badge-warning,
-.ml-badge-success {
+.ml-badge-warning {
     -fx-background-radius:  6;
     -fx-padding:            3 8 3 8;
     -fx-font-size:          11px;
@@ -227,9 +202,7 @@
 }
 
 .ml-badge         { -fx-background-color: -ml-surface-muted;           -fx-text-fill: -ml-text-secondary; }
-.ml-badge-accent  { -fx-background-color: rgba(215, 16, 97, 0.10);     -fx-text-fill: -ml-magenta; }
 .ml-badge-warning { -fx-background-color: rgba(215, 169, 79, 0.20);    -fx-text-fill: -ml-navy; }
-.ml-badge-success { -fx-background-color: rgba(128, 154, 145, 0.18);   -fx-text-fill: -ml-navy; }
 
 /* --- Geri Bildirim --- */
 .ml-feedback-error   { -fx-text-fill: -ml-danger;  -fx-font-weight: bold; }
@@ -281,7 +254,6 @@
 }
 
 .ml-icon-btn,
-.ml-btn-icon,
 .ml-eye-btn {
     -fx-background-color:   transparent;
     -fx-background-radius:  6;
@@ -290,71 +262,8 @@
 }
 
 .ml-icon-btn:hover,
-.ml-btn-icon:hover,
 .ml-eye-btn:hover {
     -fx-background-color:   -ml-hover;
-}
-
-.ml-back-btn {
-    -fx-background-color:   transparent;
-    -fx-text-fill:          -ml-text-secondary;
-    -fx-padding:            6 10 6 6;
-    -fx-background-radius:  6;
-    -fx-font-weight:        bold;
-    -fx-cursor:             hand;
-}
-
-.ml-back-btn:hover {
-    -fx-background-color:   -ml-hover;
-    -fx-text-fill:          -ml-navy;
-}
-
-/* --- Sol Ana Navigasyon Sidebar --- */
-.ml-nav-sidebar {
-    -fx-background-color:   -ml-surface;
-    -fx-border-color:       transparent -ml-border transparent transparent;
-    -fx-border-width:       0 1 0 0;
-    -fx-padding:            18 12 14 12;
-}
-
-.ml-nav-item {
-    -fx-background-color:   transparent;
-    -fx-text-fill:          -ml-text-secondary;
-    -fx-alignment:          CENTER_LEFT;
-    -fx-padding:            9 12 9 11;
-    -fx-background-radius:  0 8 8 0;
-    -fx-border-color:       transparent;
-    -fx-border-width:       0 0 0 3;
-    -fx-font-weight:        normal;
-    -fx-cursor:             hand;
-}
-
-.ml-nav-item:hover {
-    -fx-background-color:   -ml-bg;
-    -fx-text-fill:          -ml-navy;
-}
-
-.ml-nav-item-active {
-    -fx-background-color:   rgba(215, 16, 97, 0.06);
-    -fx-text-fill:          -ml-navy;
-    -fx-font-weight:        bold;
-    -fx-border-color:       transparent transparent transparent -ml-magenta;
-    -fx-border-width:       0 0 0 3;
-}
-
-.ml-nav-divider,
-.ml-card-divider {
-    -fx-background-color:   -ml-border-subtle;
-    -fx-pref-height:        1;
-    -fx-max-height:         1;
-}
-
-.ml-nav-user-box {
-    -fx-background-color:   -ml-bg;
-    -fx-border-color:       -ml-border-subtle;
-    -fx-border-radius:      10;
-    -fx-background-radius:  10;
-    -fx-padding:            10 10 10 12;
 }
 
 /* --- Form Kontrolleri & Slider --- */
@@ -380,27 +289,6 @@
     -fx-background-radius:  10;
     -fx-pref-width:         14;
     -fx-pref-height:        14;
-}
-
-/* --- Sekmeler (TabPane) --- */
-.ml-tabs .tab-header-area .tab-header-background {
-    -fx-background-color:   transparent;
-}
-
-.ml-tabs .tab {
-    -fx-background-color:   transparent;
-    -fx-padding:            6 14 8 14;
-    -fx-cursor:             hand;
-}
-
-.ml-tabs .tab:selected {
-    -fx-border-color:       transparent transparent -ml-magenta transparent;
-    -fx-border-width:       0 0 2 0;
-}
-
-.ml-tabs .tab:selected .tab-label {
-    -fx-text-fill:          -ml-navy;
-    -fx-font-weight:        bold;
 }
 
 /* --- Listeler --- */
@@ -550,8 +438,6 @@
 }
 
 .ml-dot-completed { -fx-background-color: -ml-eucalyptus; }
-.ml-dot-failed    { -fx-background-color: -ml-burgundy; }
-.ml-dot-running   { -fx-background-color: -ml-magenta; }
 .ml-dot-created   { -fx-background-color: -ml-amber; }
 
 .ml-coord-readout {
@@ -597,37 +483,6 @@
 }
 
 /* --- Workbench Kabuğu (ActivityBar, SplitPane, Sekmeler, StatusBar) --- */
-.ml-activity-bar {
-    -fx-background-color:   -ml-surface;
-    -fx-border-color:       transparent -ml-border transparent transparent;
-    -fx-border-width:       0 1 0 0;
-    -fx-min-width:          48;
-    -fx-max-width:          48;
-    -fx-padding:            8 0 8 0;
-}
-
-.ml-activity-btn {
-    -fx-background-color:   transparent;
-    -fx-background-radius:  0;
-    -fx-border-color:       transparent;
-    -fx-border-width:       0 0 0 3;
-    -fx-min-width:          48;
-    -fx-min-height:         42;
-    -fx-cursor:             hand;
-}
-
-.ml-activity-btn:hover {
-    -fx-background-color:   -ml-bg;
-}
-
-.ml-activity-btn-active {
-    -fx-background-color:   rgba(215, 16, 97, 0.06);
-    -fx-border-color:       transparent transparent transparent -ml-magenta;
-}
-
-.ml-explorer-pane {
-    -fx-background-color:   -ml-surface-elevated;
-}
 
 .ml-workbench-split {
     -fx-background-color:   transparent;
@@ -635,8 +490,24 @@
 }
 
 .ml-workbench-split > .split-pane-divider {
-    -fx-background-color:   -ml-border;
-    -fx-padding:            0 0.5 0 0.5;
+    -fx-background-color:   transparent;
+    -fx-padding:            4;
+}
+
+.ml-workbench-split:horizontal > .split-pane-divider:hover {
+    -fx-background-color:   -ml-dusty-rose;
+    -fx-background-insets:  0 3.5 0 3.5;
+}
+
+.ml-workbench-split:vertical > .split-pane-divider:hover {
+    -fx-background-color:   -ml-dusty-rose;
+    -fx-background-insets:  3.5 0 3.5 0;
+}
+
+.ml-workbench-split > .split-pane-divider > .vertical-grabber,
+.ml-workbench-split > .split-pane-divider > .horizontal-grabber {
+    -fx-background-color:   transparent;
+    -fx-border-color:       transparent;
 }
 
 .ml-workbench-tabs .tab-header-area {
@@ -650,17 +521,23 @@
 }
 
 .ml-workbench-tabs .tab {
-    -fx-background-color:   transparent;
+    -fx-background-color:   rgba(32, 45, 62, 0.03);
     -fx-border-color:       transparent -ml-border-subtle transparent transparent;
     -fx-border-width:       0 1 0 0;
     -fx-padding:            6 14 6 14;
+    -fx-opacity:            0.80;
     -fx-cursor:             hand;
 }
 
+.ml-workbench-tabs .tab:hover {
+    -fx-opacity:            1.0;
+}
+
 .ml-workbench-tabs .tab:selected {
-    -fx-background-color:   -ml-bg;
-    -fx-border-color:       -ml-magenta -ml-border-subtle transparent transparent;
-    -fx-border-width:       2 1 0 0;
+    -fx-background-color:   -ml-surface;
+    -fx-opacity:            1.0;
+    -fx-border-color:       -ml-magenta -ml-border transparent -ml-border;
+    -fx-border-width:       2 1 0 1;
 }
 
 .ml-workbench-tabs .tab:selected .tab-label {
@@ -689,19 +566,10 @@
     -fx-text-fill:          -ml-text-muted;
 }
 
-.ml-status-sep {
-    -fx-text-fill:          -ml-border;
-    -fx-font-size:          11px;
-}
-
 /* --- Explorer Paneli (TreeView) --- */
 .ml-explorer-pane {
     -fx-background-color:   -ml-surface-elevated;
     -fx-padding:            10 10 10 10;
-}
-
-.ml-explorer-header {
-    -fx-padding:            0 0 2 2;
 }
 
 .ml-explorer-search {
@@ -744,16 +612,9 @@
     -fx-text-fill:          -ml-text-primary;
 }
 
-/* --- Alt Çekmece (Veri Tablosu & Konsol) --- */
+/* --- Alt Çekmece (Veri ve Denetim) --- */
 .ml-bottom-drawer {
     -fx-background-color:   -ml-surface;
-}
-
-.ml-drawer-header {
-    -fx-background-color:   -ml-surface-elevated;
-    -fx-border-color:       transparent transparent -ml-border-subtle transparent;
-    -fx-border-width:       0 0 1 0;
-    -fx-padding:            4 10 4 12;
 }
 
 .ml-drawer-tabs .tab-header-area .tab-header-background {
@@ -783,39 +644,6 @@
     -fx-font-size:          12px;
 }
 
-.ml-console-list {
-    -fx-background-color:   -ml-surface;
-    -fx-border-color:       transparent;
-    -fx-font-family:        "JetBrains Mono", monospace;
-    -fx-font-size:          12px;
-}
-
-.ml-console-error {
-    -fx-text-fill:          -ml-danger;
-    -fx-font-weight:        bold;
-}
-
-.ml-status-btn {
-    -fx-background-color:   transparent;
-    -fx-text-fill:          -ml-text-secondary;
-    -fx-font-family:        "JetBrains Mono", monospace;
-    -fx-font-size:          11px;
-    -fx-padding:            2 8 2 8;
-    -fx-background-radius:  4;
-    -fx-cursor:             hand;
-}
-
-.ml-status-btn:hover {
-    -fx-background-color:   -ml-hover;
-    -fx-text-fill:          -ml-navy;
-}
-
-.ml-status-btn-active {
-    -fx-background-color:   rgba(215, 16, 97, 0.10);
-    -fx-text-fill:          -ml-magenta;
-    -fx-font-weight:        bold;
-}
-
 /* --- Canlı Hareket Sahnesi (PlaybackPane) --- */
 .ml-playback-pane {
     -fx-background-color:   transparent;
@@ -829,52 +657,12 @@
     -fx-background-radius:  10;
 }
 
-.ml-activity-divider {
-    -fx-background-color:   -ml-border-subtle;
-    -fx-pref-height:        1;
-    -fx-max-height:         1;
-}
-
-/* --- Standart Panel Başlığı & Aktif Sekme Kontrastı --- */
+/* --- Standart Panel Başlığı --- */
 .ml-panel-header {
     -fx-background-color:   -ml-surface-elevated;
     -fx-border-color:       transparent transparent -ml-border-subtle transparent;
     -fx-border-width:       0 0 1 0;
     -fx-padding:            8 12 8 12;
-}
-
-.ml-workbench-tabs .tab {
-    -fx-background-color:   rgba(32, 45, 62, 0.03);
-    -fx-opacity:            0.80;
-}
-
-.ml-workbench-tabs .tab:hover {
-    -fx-opacity:            1.0;
-}
-
-.ml-workbench-tabs .tab:selected {
-    -fx-background-color:   -ml-surface;
-    -fx-opacity:            1.0;
-    -fx-border-color:       -ml-magenta -ml-border transparent -ml-border;
-    -fx-border-width:       2 1 0 1;
-}
-
-/* --- IntelliJ Islands Düzeni & Yuvarlatılmış Paneller --- */
-.ml-workbench-root {
-    -fx-background-color:   #EDE6DC;
-}
-
-.ml-island {
-    -fx-background-color:   -ml-surface;
-    -fx-background-radius:  10;
-    -fx-border-color:       -ml-border;
-    -fx-border-width:       1;
-    -fx-border-radius:      10;
-}
-
-.ml-workbench-split > .split-pane-divider {
-    -fx-background-color:   transparent;
-    -fx-padding:            4;
 }
 
 .ml-mode-bar {
@@ -888,6 +676,8 @@
 .ml-mode-btn {
     -fx-background-color:   transparent;
     -fx-background-radius:  6;
+    -fx-border-color:       transparent;
+    -fx-border-radius:      6;
     -fx-text-fill:          -ml-text-secondary;
     -fx-font-size:          12.5px;
     -fx-padding:            5 12 5 12;
@@ -918,17 +708,6 @@
     -fx-border-radius:      10;
 }
 
-.ml-workbench-split > .split-pane-divider {
-    -fx-background-color:   transparent;
-    -fx-padding:            4;
-}
-
-.ml-workbench-split > .split-pane-divider > .vertical-grabber,
-.ml-workbench-split > .split-pane-divider > .horizontal-grabber {
-    -fx-background-color:   transparent;
-    -fx-border-color:       transparent;
-}
-
 .ml-tool-strip {
     -fx-background-color:   transparent;
     -fx-min-width:          42;
@@ -939,6 +718,8 @@
 .ml-tool-strip-btn {
     -fx-background-color:   transparent;
     -fx-background-radius:  8;
+    -fx-border-color:       transparent;
+    -fx-border-radius:      8;
     -fx-min-width:          34;
     -fx-min-height:         34;
     -fx-cursor:             hand;
@@ -950,6 +731,11 @@
 
 .ml-tool-strip-btn-active {
     -fx-background-color:   rgba(215, 16, 97, 0.10);
+}
+
+.ml-mode-btn:focused,
+.ml-tool-strip-btn:focused {
+    -fx-border-color:       -ml-dusty-rose;
 }
 
 .ml-titlebar-sep {

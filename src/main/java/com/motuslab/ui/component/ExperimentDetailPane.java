@@ -8,6 +8,7 @@ import com.motuslab.ui.view.ComparisonView;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.geometry.VPos;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
@@ -21,9 +22,10 @@ import javafx.scene.control.Slider;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
-import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -67,10 +69,10 @@ public class ExperimentDetailPane extends BorderPane {
     private final Map<Integer, TextField> parameterInputs = new LinkedHashMap<>();
     private final Map<Integer, String> savedParameterTexts = new LinkedHashMap<>();
 
-    private final ToggleGroup modeGroup = new ToggleGroup();
     private final ToggleButton chartsModeBtn = new ToggleButton("Grafikler", UiHelper.icon(Feather.TRENDING_UP, 13));
     private final ToggleButton playbackModeBtn = new ToggleButton("Canlı Sahne", UiHelper.icon(Feather.PLAY_CIRCLE, 13));
     private final ToggleButton compareModeBtn = new ToggleButton("Karşılaştır", UiHelper.icon(Feather.GIT_MERGE, 13));
+    private ToggleButton activeMode = chartsModeBtn;
 
     private final StackPane modeContainer = new StackPane();
     private ScrollPane chartsScroll;
@@ -110,6 +112,7 @@ public class ExperimentDetailPane extends BorderPane {
 
     private void configureRunSelector() {
         runSelector.setPromptText("Çalıştırma seçin");
+        runSelector.setMinWidth(0);
         runSelector.setPrefWidth(250);
         runSelector.setCellFactory(lv -> createRunCell());
         runSelector.setButtonCell(createRunCell());
@@ -121,31 +124,54 @@ public class ExperimentDetailPane extends BorderPane {
     }
 
     private void configureModeToggle() {
-        for (ToggleButton btn : List.of(chartsModeBtn, playbackModeBtn, compareModeBtn)) {
-            btn.setToggleGroup(modeGroup);
+        // ToggleGroup leaves only the selected button in the Tab order.
+        List<ToggleButton> modeButtons = List.of(chartsModeBtn, playbackModeBtn, compareModeBtn);
+        chartsModeBtn.setSelected(true);
+        for (ToggleButton btn : modeButtons) {
             btn.getStyleClass().add("ml-mode-btn");
             btn.setGraphicTextGap(6);
-            btn.setFocusTraversable(false);
+            btn.setFocusTraversable(true);
+            btn.selectedProperty().addListener((obs, oldValue, selected) -> {
+                if (selected) {
+                    switchMode(btn);
+                } else if (activeMode == btn) {
+                    btn.setSelected(true);
+                }
+            });
+            btn.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+                int step = switch (event.getCode()) {
+                    case LEFT, UP -> -1;
+                    case RIGHT, DOWN -> 1;
+                    default -> 0;
+                };
+                if (step != 0) {
+                    ToggleButton target = modeButtons.get(Math.floorMod(modeButtons.indexOf(btn) + step, modeButtons.size()));
+                    target.setSelected(true);
+                    target.requestFocus();
+                    event.consume();
+                }
+            });
         }
-        chartsModeBtn.setSelected(true);
+    }
 
-        modeGroup.selectedToggleProperty().addListener((obs, oldT, newT) -> {
-            if (newT == null) {
-                if (oldT != null) oldT.setSelected(true);
-                return;
-            }
-            if (newT == chartsModeBtn) {
-                playbackPane.stop();
-                modeContainer.getChildren().setAll(chartsScroll);
-            } else if (newT == playbackModeBtn) {
-                modeContainer.getChildren().setAll(playbackPane);
-            } else if (newT == compareModeBtn) {
-                playbackPane.stop();
-                actions.onOpenComparison().run();
-                modeContainer.getChildren().setAll(comparisonView);
-            }
-            actions.onModeChanged().run();
-        });
+    private void switchMode(ToggleButton mode) {
+        if (activeMode == mode) {
+            return;
+        }
+        ToggleButton previous = activeMode;
+        activeMode = mode;
+        previous.setSelected(false);
+        if (mode == chartsModeBtn) {
+            playbackPane.stop();
+            modeContainer.getChildren().setAll(chartsScroll);
+        } else if (mode == playbackModeBtn) {
+            modeContainer.getChildren().setAll(playbackPane);
+        } else {
+            playbackPane.stop();
+            actions.onOpenComparison().run();
+            modeContainer.getChildren().setAll(comparisonView);
+        }
+        actions.onModeChanged().run();
     }
 
     public void showComparisonMode() {
@@ -256,14 +282,15 @@ public class ExperimentDetailPane extends BorderPane {
         modeBar.getStyleClass().add("ml-mode-bar");
         modeBar.setAlignment(Pos.CENTER_LEFT);
 
-        Region midSpacer = new Region();
-        HBox.setHgrow(midSpacer, Priority.ALWAYS);
-
         Label runLabel = new Label("Çalıştırma:");
         runLabel.getStyleClass().add("ml-text-muted");
+        runLabel.setLabelFor(runSelector);
+        HBox runGroup = new HBox(10, runLabel, runSelector);
+        runGroup.setAlignment(Pos.CENTER_LEFT);
 
-        HBox subToolbar = new HBox(10, modeBar, midSpacer, runLabel, runSelector);
+        FlowPane subToolbar = new FlowPane(10, 8, modeBar, runGroup);
         subToolbar.setAlignment(Pos.CENTER_LEFT);
+        subToolbar.setRowValignment(VPos.CENTER);
 
         VBox topSection = new VBox(10, headerBar, subToolbar, feedbackLabel);
         topSection.setPadding(new Insets(16, 20, 10, 20));

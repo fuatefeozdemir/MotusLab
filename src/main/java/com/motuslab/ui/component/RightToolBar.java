@@ -21,8 +21,10 @@ public class RightToolBar extends VBox {
         inspectorIcon = UiHelper.icon(Feather.SLIDERS, 17);
         inspectorBtn = new Button("", inspectorIcon);
         inspectorBtn.getStyleClass().add("ml-tool-strip-btn");
-        inspectorBtn.setFocusTraversable(false);
-        inspectorBtn.setTooltip(new Tooltip("Parametreler Paneli (Ctrl+I)"));
+        inspectorBtn.setFocusTraversable(true);
+        String inspectorLabel = "Parametreler Paneli (Ctrl+I)";
+        inspectorBtn.setAccessibleText(inspectorLabel);
+        inspectorBtn.setTooltip(new Tooltip(inspectorLabel));
         inspectorBtn.setOnAction(e -> onToggleInspector.run());
 
         getChildren().add(inspectorBtn);

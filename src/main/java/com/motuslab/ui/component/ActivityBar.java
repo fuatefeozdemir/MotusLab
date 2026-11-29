@@ -68,7 +68,8 @@ public class ActivityBar extends VBox {
         FontIcon icon = UiHelper.icon(feather, 17);
         Button btn = new Button("", icon);
         btn.getStyleClass().add("ml-tool-strip-btn");
-        btn.setFocusTraversable(false);
+        btn.setFocusTraversable(true);
+        btn.setAccessibleText(tooltipText);
         btn.setTooltip(new Tooltip(tooltipText));
         btn.setOnAction(e -> onSelect.accept(item));
 
