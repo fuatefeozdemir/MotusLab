@@ -3,7 +3,6 @@ package com.motuslab.ui.component;
 import com.motuslab.model.Experiment;
 import com.motuslab.model.ExperimentParameter;
 import com.motuslab.model.SimulationRun;
-import com.motuslab.ui.RunResultPane;
 import com.motuslab.ui.UiHelper;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;

@@ -1,9 +1,10 @@
-package com.motuslab.ui;
+package com.motuslab.ui.dialog;
 
 import com.motuslab.exception.MotusLabException;
 import com.motuslab.model.Experiment;
 import com.motuslab.model.ExperimentMember;
 import com.motuslab.service.ExperimentMemberService;
+import com.motuslab.ui.UiHelper;
 import javafx.collections.FXCollections;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;

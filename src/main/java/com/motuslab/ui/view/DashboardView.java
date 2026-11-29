@@ -1,4 +1,4 @@
-package com.motuslab.ui;
+package com.motuslab.ui.view;
 
 import com.motuslab.exception.MotusLabException;
 import com.motuslab.model.Experiment;
@@ -10,12 +10,13 @@ import com.motuslab.service.CsvExportService;
 import com.motuslab.service.ExperimentMemberService;
 import com.motuslab.service.ExperimentService;
 import com.motuslab.service.SimulationRunService;
+import com.motuslab.ui.UiHelper;
 import com.motuslab.ui.component.ExperimentDetailPane;
 import com.motuslab.ui.component.NavSidebar;
-import com.motuslab.ui.view.ComparisonView;
-import com.motuslab.ui.view.ExperimentLibraryView;
-import com.motuslab.ui.view.OverviewView;
-import com.motuslab.ui.view.ProfileAdminView;
+import com.motuslab.ui.component.RunResultPane;
+import com.motuslab.ui.dialog.EditExperimentDialog;
+import com.motuslab.ui.dialog.NewExperimentDialog;
+import com.motuslab.ui.dialog.ShareExperimentDialog;
 import javafx.animation.FadeTransition;
 import javafx.concurrent.Task;
 import javafx.scene.Node;

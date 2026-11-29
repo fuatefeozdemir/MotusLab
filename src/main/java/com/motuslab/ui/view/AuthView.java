@@ -1,8 +1,9 @@
-package com.motuslab.ui;
+package com.motuslab.ui.view;
 
 import com.motuslab.exception.MotusLabException;
 import com.motuslab.model.User;
 import com.motuslab.service.AuthService;
+import com.motuslab.ui.UiHelper;
 import javafx.animation.AnimationTimer;
 import javafx.animation.FadeTransition;
 import javafx.animation.Interpolator;

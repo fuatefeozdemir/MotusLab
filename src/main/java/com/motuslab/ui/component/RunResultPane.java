@@ -1,4 +1,4 @@
-package com.motuslab.ui;
+package com.motuslab.ui.component;
 
 import com.motuslab.exception.MotusLabException;
 import com.motuslab.model.Experiment;
@@ -9,6 +9,8 @@ import com.motuslab.model.RunStatusHistory;
 import com.motuslab.model.SimulationRun;
 import com.motuslab.service.CsvExportService;
 import com.motuslab.service.SimulationRunService;
+import com.motuslab.ui.dialog.EditRunDialog;
+import com.motuslab.ui.UiHelper;
 import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
